@@ -3,9 +3,10 @@
 App pública (cualquiera la usa) con un panel de administrador oculto en `/admin`.
 
 ## Funciones
-- **Cargar CSV**: validación (filas, columnas, nulos, duplicados), vista previa con filtro, exportar.
-- **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos y matriz de correlación.
-- **Gráficos**: histograma, barras de categorías y dispersión (Chart.js).
+- **Cargar CSV**: validación (filas, columnas, nulos, duplicados), botón de datos de ejemplo, vista previa paginada con filtro y orden por columna, exportar.
+- **Limpieza**: quitar duplicados o filas con vacíos, rellenar vacíos (media, mediana, moda o valor), quitar valores atípicos (IQR), renombrar/eliminar columnas, mayúsculas/minúsculas, historial con deshacer.
+- **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos, perfil de todas las columnas (tipo, únicos, moda) y matriz de correlación.
+- **Gráficos**: histograma, barras, pastel, líneas y dispersión con recta de tendencia y R² (Chart.js), descarga en PNG.
 - **Calculadora**: suma, resta, multiplicación, división, potencia y módulo.
 - **Registro de datos**: se guarda en D1 (público, con campo trampa anti-bots).
 - **Salir del sistema**: limpia los datos del navegador.
@@ -23,7 +24,7 @@ npx wrangler login
 # 1) Base de datos
 npx wrangler d1 create bigdata-db
 #   -> copia el "database_id" que imprime y pégalo en wrangler.toml
-npx wrangler d1 execute bigdata-db --remote --file=schema.sql
+npx wrangler d1 execute bigdata-db --remote --file=schema.sql   # se puede repetir sin perder datos
 
 # 2) Proyecto de Pages
 npx wrangler pages project create bigdata-app --production-branch=main
@@ -53,7 +54,8 @@ Nota: en local la cookie `Secure` solo funciona en `http://localhost` en navegad
 - Contraseña y secreto de sesión viven en **secretos de Cloudflare**, nunca en el código.
 - Sesión por cookie `HttpOnly + Secure + SameSite=Strict` firmada (HMAC), 8 h de duración.
 - Todo el texto se pinta con `textContent` (sin XSS) y el export CSV neutraliza fórmulas.
-- Recomendado: en Cloudflare → Security → WAF, crea una regla de *Rate limiting* para `/api/admin/login`.
+- El login bloquea una IP tras 5 intentos fallidos en 15 minutos (tabla `intentos_login` en D1).
+- Recomendado además: en Cloudflare → Security → WAF, crea una regla de *Rate limiting* para `/api/admin/login`.
 - Opcional: protege `/admin*` y `/api/admin/*` con **Cloudflare Access** (gratis hasta 50 usuarios) para una segunda capa.
 
 ## Estructura

@@ -2,7 +2,7 @@ import { json, esAdmin } from "../../_lib/auth.js";
 
 function csvCelda(v) {
   let s = String(v ?? "");
-  if (/^[=+\-@]/.test(s)) s = "'" + s; // evita inyección de fórmulas en Excel
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // evita inyección de fórmulas en Excel
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
@@ -35,6 +35,7 @@ export async function onRequestDelete({ request, env }) {
   if (!(await esAdmin(request, env))) return json({ ok: false, error: "No autorizado" }, 401);
   const id = Number(new URL(request.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return json({ ok: false, error: "ID inválido" }, 400);
-  await env.DB.prepare("DELETE FROM registros WHERE id = ?").bind(id).run();
+  const r = await env.DB.prepare("DELETE FROM registros WHERE id = ?").bind(id).run();
+  if (!r.meta?.changes) return json({ ok: false, error: "El registro ya no existe." }, 404);
   return json({ ok: true });
 }

@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Carga, limpia, analiza y grafica archivos CSV directamente en tu navegador.">
   <title>Sistema de Análisis Big Data</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar"><h1>📊 Sistema de Análisis Big Data</h1></header>
+  <header class="topbar">
+    <h1>📊 Sistema de Análisis Big Data</h1>
+    <div class="dataset-info" id="dsInfo">Sin datos cargados</div>
+  </header>
 
   <div class="layout" id="app">
-    <nav class="sidebar">
+    <nav class="sidebar" aria-label="Secciones">
       <div class="grupo">Análisis de datos</div>
       <button class="nav activo" data-view="csv">📁 Cargar CSV</button>
+      <button class="nav" data-view="limpieza">🧹 Limpieza</button>
       <button class="nav" data-view="stats">🧮 Estadística</button>
       <button class="nav" data-view="graficos">📈 Gráficos</button>
       <button class="nav" data-view="calc">➗ Calculadora</button>
@@ -27,21 +32,73 @@
         <h2>📁 Análisis de archivo CSV</h2>
         <div class="card">
           <label class="drop" id="drop">
-            <input type="file" id="archivo" accept=".csv,.txt,text/csv">
+            <input type="file" id="archivo" accept=".csv,.tsv,.txt,text/csv">
             <div id="dropTexto">Arrastra tu archivo CSV aquí<br>o haz clic para cargarlo</div>
           </label>
-          <p class="hint">El archivo se procesa en tu navegador; no se sube su contenido a ningún servidor.</p>
-          <button class="btn" id="btnProcesar" disabled>Procesar</button>
+          <p class="hint">El archivo se procesa en tu navegador; no se sube su contenido a ningún servidor. Separadores admitidos: coma, punto y coma, tabulación y barra vertical.</p>
+          <div class="acciones">
+            <button class="btn" id="btnProcesar" disabled>Procesar</button>
+            <button class="btn sec" id="btnEjemplo">Probar con datos de ejemplo</button>
+          </div>
         </div>
         <div class="card"><h3>Resultado de validación</h3><pre class="salida" id="validacion">Aún no se ha procesado ningún archivo.</pre></div>
         <div class="card">
           <div class="row">
             <div><h3>Vista previa de datos</h3></div>
-            <div><label for="buscar">Filtrar filas</label><input id="buscar" placeholder="Buscar texto…"></div>
+            <div><label for="buscar">Filtrar filas</label><input id="buscar" type="search" placeholder="Buscar texto…"></div>
             <button class="btn sec" id="btnExportTabla" disabled>⬇ Exportar CSV</button>
           </div>
-          <div class="tabla-wrap" style="margin-top:12px"><table id="tablaDatos"></table></div>
-          <p class="hint" id="infoPreview"></p>
+          <p class="hint">Haz clic en un encabezado para ordenar.</p>
+          <div class="tabla-wrap"><table id="tablaDatos"></table></div>
+          <div class="paginacion">
+            <button class="btn sec" id="pagAnt" disabled>‹ Anterior</button>
+            <span class="hint" id="infoPreview"></span>
+            <button class="btn sec" id="pagSig" disabled>Siguiente ›</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- LIMPIEZA -->
+      <section id="view-limpieza" class="oculto">
+        <h2>🧹 Limpieza y transformación</h2>
+        <p class="hint vacio-aviso">Carga y procesa un CSV para usar estas herramientas.</p>
+        <div class="card">
+          <h3>Operaciones rápidas</h3>
+          <div class="acciones">
+            <button class="btn sec req-datos" id="btnDup" disabled>Quitar filas duplicadas</button>
+            <button class="btn sec req-datos" id="btnVacias" disabled>Quitar filas con vacíos</button>
+            <button class="btn sec" id="btnDeshacer" disabled>↶ Deshacer</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Operación por columna</h3>
+          <div class="row">
+            <div><label for="lCol">Columna</label><select id="lCol"></select></div>
+            <div><label for="lOp">Operación</label>
+              <select id="lOp">
+                <option value="media">Rellenar vacíos con la media</option>
+                <option value="mediana">Rellenar vacíos con la mediana</option>
+                <option value="moda">Rellenar vacíos con la moda</option>
+                <option value="valor">Rellenar vacíos con un valor</option>
+                <option value="outliers">Quitar filas con valores atípicos (IQR)</option>
+                <option value="renombrar">Renombrar columna</option>
+                <option value="mayus">Texto a MAYÚSCULAS</option>
+                <option value="minus">Texto a minúsculas</option>
+                <option value="eliminar">Eliminar columna</option>
+              </select></div>
+            <div id="lValWrap" class="oculto"><label for="lVal" id="lValLabel">Valor</label><input id="lVal" maxlength="100"></div>
+            <button class="btn req-datos" id="btnAplicar" disabled>Aplicar</button>
+          </div>
+          <div class="msg oculto" id="lMsg"></div>
+        </div>
+        <div class="card">
+          <h3>Valores atípicos por columna numérica (método IQR)</h3>
+          <p class="hint">Se considera atípico todo valor fuera de [Q1 − 1,5·IQR, Q3 + 1,5·IQR].</p>
+          <div class="tabla-wrap"><table id="tablaOutliers"></table></div>
+        </div>
+        <div class="card">
+          <h3>Historial de cambios</h3>
+          <ol class="historial" id="historial"></ol>
         </div>
       </section>
 
@@ -54,6 +111,7 @@
           <div class="tabla-wrap"><table id="tablaStats"></table></div>
           <p class="hint" id="statsVacio">Carga y procesa un CSV para ver estadísticas.</p>
         </div>
+        <div class="card"><h3>Perfil de columnas</h3><div class="tabla-wrap"><table id="tablaPerfil"></table></div></div>
         <div class="card"><h3>Matriz de correlación (Pearson)</h3><div class="tabla-wrap"><table id="tablaCorr"></table></div></div>
       </section>
 
@@ -63,29 +121,36 @@
         <div class="card">
           <div class="row">
             <div><label for="gTipo">Tipo</label>
-              <select id="gTipo"><option value="hist">Histograma</option><option value="barras">Barras (categorías)</option><option value="disp">Dispersión</option></select></div>
+              <select id="gTipo">
+                <option value="hist">Histograma</option>
+                <option value="barras">Barras (categorías)</option>
+                <option value="pastel">Pastel (categorías)</option>
+                <option value="linea">Líneas</option>
+                <option value="disp">Dispersión + tendencia</option>
+              </select></div>
             <div><label for="gX">Columna X</label><select id="gX"></select></div>
             <div id="gYwrap" class="oculto"><label for="gY">Columna Y</label><select id="gY"></select></div>
             <button class="btn" id="btnGraficar">Graficar</button>
+            <button class="btn sec" id="btnPng" disabled>⬇ PNG</button>
           </div>
           <p class="hint" id="gMsg">Carga y procesa un CSV para graficar.</p>
-          <div class="chart-box"><canvas id="canvas"></canvas></div>
+          <div class="chart-box"><canvas id="canvas" aria-label="Gráfico generado" role="img"></canvas></div>
         </div>
       </section>
 
       <!-- CALCULADORA -->
       <section id="view-calc" class="oculto">
         <h2>➗ Cálculo</h2>
-        <div class="card">
+        <form class="card" id="formCalc">
           <div class="row">
             <div><label for="vA">Valor A</label><input type="number" id="vA" step="any" value="0"></div>
             <div><label for="vB">Valor B</label><input type="number" id="vB" step="any" value="0"></div>
             <div><label for="op">Operación</label>
               <select id="op"><option value="+">Suma</option><option value="-">Resta</option><option value="*">Multiplicación</option><option value="/">División</option><option value="^">Potencia</option><option value="%">Módulo</option></select></div>
-            <button class="btn" id="btnCalc">Calcular</button>
+            <button class="btn" type="submit">Calcular</button>
           </div>
-          <div class="msg" id="resCalc">Resultado: —</div>
-        </div>
+          <div class="msg" id="resCalc" aria-live="polite">Resultado: —</div>
+        </form>
       </section>
 
       <!-- REGISTRO -->
@@ -93,13 +158,13 @@
         <h2>📝 Registro de datos</h2>
         <form class="card" id="formRegistro" autocomplete="off">
           <div class="row">
-            <div><label for="rNombre">Nombre completo</label><input id="rNombre" required maxlength="100"></div>
-            <div><label for="rGrado">Grado / Cargo</label><input id="rGrado" required maxlength="80"></div>
+            <div><label for="rNombre">Nombre completo</label><input id="rNombre" required minlength="2" maxlength="100"></div>
+            <div><label for="rGrado">Grado / Cargo</label><input id="rGrado" required minlength="2" maxlength="80"></div>
           </div>
-          <div style="margin-top:12px"><label for="rObs">Observación</label><textarea id="rObs" maxlength="500"></textarea></div>
+          <div class="campo"><label for="rObs">Observación <span class="hint" id="rObsCont">0/500</span></label><textarea id="rObs" maxlength="500"></textarea></div>
           <input class="trampa" id="rWeb" tabindex="-1" autocomplete="off" aria-hidden="true">
           <p><button class="btn" type="submit">Guardar</button></p>
-          <div class="msg oculto" id="resRegistro"></div>
+          <div class="msg oculto" id="resRegistro" aria-live="polite"></div>
         </form>
       </section>
 
@@ -113,6 +178,8 @@
       </section>
     </main>
   </div>
+
+  <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="/app.js"></script>

@@ -16,8 +16,9 @@
     <label for="pw">Contraseña de administrador</label>
     <input type="password" id="pw" autocomplete="current-password">
     <p><button class="btn" id="btnLogin">Ingresar</button></p>
-    <div class="msg err oculto" id="loginErr"></div>
+    <div class="msg err oculto" id="loginErr" aria-live="polite"></div>
   </div>
+  <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <!-- PANEL -->
   <main class="content oculto" id="panel" style="margin:auto">
@@ -31,7 +32,7 @@
 
     <div class="card">
       <div class="row">
-        <h3>Registros guardados</h3>
+        <div><h3>Registros guardados</h3><p class="hint" id="qInfo"></p></div>
         <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, grado u observación…"></div>
       </div>
       <div class="tabla-wrap" style="margin-top:12px"><table id="tabla"></table></div>
@@ -48,6 +49,10 @@
 const $ = (id) => document.getElementById(id);
 let registros = [];
 function celda(tag, txt, cls) { const e = document.createElement(tag); e.textContent = txt ?? ""; if (cls) e.className = cls; return e; }
+// D1 guarda fechas en UTC ("2026-10-22 13:00:00"); se muestran en la hora local del navegador.
+function fecha(s) { const d = new Date(String(s).replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? s : d.toLocaleString("es-PE"); }
+let toastTimer;
+function aviso(t) { const e = $("toast"); e.textContent = t; e.classList.remove("oculto"); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.add("oculto"), 3000); }
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -58,6 +63,7 @@ function mostrarLogin() { $("loginBox").classList.remove("oculto"); $("panel").c
 
 async function cargar() {
   const [a, b] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/registros")]);
+  if (!a.ok || !b.ok) throw new Error("respuesta " + a.status + "/" + b.status);
   const res = await a.json(), reg = await b.json();
   $("loginBox").classList.add("oculto"); $("panel").classList.remove("oculto");
 
@@ -68,38 +74,50 @@ async function cargar() {
   registros = reg.registros; pintarRegistros();
 
   const t = $("tablaAna"); t.innerHTML = "";
-  const h = document.createElement("tr"); ["Archivo", "Filas", "Columnas", "Fecha (UTC)"].forEach((x) => h.append(celda("th", x))); t.append(h);
-  res.ultimos.forEach((u) => { const r = document.createElement("tr"); [u.archivo, u.filas, u.columnas, u.creado].forEach((x) => r.append(celda("td", x))); t.append(r); });
+  const h = document.createElement("tr"); ["Archivo", "Filas", "Columnas", "Fecha"].forEach((x) => h.append(celda("th", x))); t.append(h);
+  res.ultimos.forEach((u) => { const r = document.createElement("tr"); [u.archivo, u.filas, u.columnas, fecha(u.creado)].forEach((x) => r.append(celda("td", x))); t.append(r); });
 }
 
 function pintarRegistros() {
   const q = $("q").value.trim().toLowerCase();
   const lista = q ? registros.filter((r) => [r.nombre, r.grado, r.observacion].join(" ").toLowerCase().includes(q)) : registros;
+  $("qInfo").textContent = `Mostrando ${lista.length} de ${registros.length}.`;
   const t = $("tabla"); t.innerHTML = "";
-  const h = document.createElement("tr"); ["ID", "Nombre", "Grado/Cargo", "Observación", "Fecha (UTC)", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
+  const h = document.createElement("tr"); ["ID", "Nombre", "Grado/Cargo", "Observación", "Fecha", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
   lista.forEach((r) => {
     const tr = document.createElement("tr");
-    [r.id, r.nombre, r.grado, r.observacion, r.creado].forEach((x) => tr.append(celda("td", x)));
+    [r.id, r.nombre, r.grado, r.observacion, fecha(r.creado)].forEach((x) => tr.append(celda("td", x)));
     const td = document.createElement("td"), b = celda("button", "Eliminar", "btn peligro");
     b.addEventListener("click", async () => {
       if (!confirm(`¿Eliminar el registro de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
-      await api("/api/admin/registros?id=" + r.id, { method: "DELETE" });
-      cargar();
+      b.disabled = true;
+      try {
+        const d = await (await api("/api/admin/registros?id=" + r.id, { method: "DELETE" })).json();
+        aviso(d.ok ? `Registro #${r.id} eliminado.` : d.error || "No se pudo eliminar.");
+      } catch (e) { if (e.message !== "401") aviso("No se pudo eliminar el registro."); }
+      cargar().catch(() => {});
     });
     td.append(b); tr.append(td); t.append(tr);
   });
 }
 
 async function login() {
-  const err = $("loginErr"); err.classList.add("oculto");
-  const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
-  if (r.ok) { $("pw").value = ""; cargar(); }
-  else { err.textContent = (await r.json()).error || "Error"; err.classList.remove("oculto"); }
+  const err = $("loginErr"), btn = $("btnLogin");
+  if (!$("pw").value) return;
+  err.classList.add("oculto"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+    if (r.ok) { $("pw").value = ""; await cargar(); }
+    else { err.textContent = (await r.json().catch(() => ({}))).error || `Error del servidor (${r.status}).`; err.classList.remove("oculto"); }
+  } catch {
+    err.textContent = "No se pudo conectar con el servidor."; err.classList.remove("oculto");
+  }
+  btn.disabled = false;
 }
 $("btnLogin").addEventListener("click", login);
 $("pw").addEventListener("keydown", (e) => e.key === "Enter" && login());
 $("q").addEventListener("input", pintarRegistros);
-$("btnRefrescar").addEventListener("click", cargar);
+$("btnRefrescar").addEventListener("click", () => cargar().then(() => aviso("Datos actualizados.")).catch(() => {}));
 $("btnCsv").addEventListener("click", () => (location.href = "/api/admin/registros?format=csv"));
 $("btnLogout").addEventListener("click", async () => { await fetch("/api/admin/logout", { method: "POST" }); mostrarLogin(); });
 
