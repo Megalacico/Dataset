@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Administración</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"><h1>🔒 Panel de administración</h1></header>
+
+  <!-- LOGIN -->
+  <div class="login card" id="loginBox">
+    <h3>Acceso restringido</h3>
+    <label for="pw">Contraseña de administrador</label>
+    <input type="password" id="pw" autocomplete="current-password">
+    <p><button class="btn" id="btnLogin">Ingresar</button></p>
+    <div class="msg err oculto" id="loginErr"></div>
+  </div>
+
+  <!-- PANEL -->
+  <main class="content oculto" id="panel" style="margin:auto">
+    <div class="row" style="margin-bottom:16px">
+      <h2>Resumen</h2>
+      <button class="btn sec" id="btnRefrescar">↻ Actualizar</button>
+      <button class="btn sec" id="btnCsv">⬇ Exportar registros</button>
+      <button class="btn sec" id="btnLogout">Cerrar sesión</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <div class="row">
+        <h3>Registros guardados</h3>
+        <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, grado u observación…"></div>
+      </div>
+      <div class="tabla-wrap" style="margin-top:12px"><table id="tabla"></table></div>
+    </div>
+
+    <div class="card">
+      <h3>Últimos CSV analizados (solo metadatos)</h3>
+      <div class="tabla-wrap"><table id="tablaAna"></table></div>
+    </div>
+  </main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let registros = [];
+function celda(tag, txt, cls) { const e = document.createElement(tag); e.textContent = txt ?? ""; if (cls) e.className = cls; return e; }
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (r.status === 401 && !url.includes("login")) { mostrarLogin(); throw new Error("401"); }
+  return r;
+}
+function mostrarLogin() { $("loginBox").classList.remove("oculto"); $("panel").classList.add("oculto"); }
+
+async function cargar() {
+  const [a, b] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/registros")]);
+  const res = await a.json(), reg = await b.json();
+  $("loginBox").classList.add("oculto"); $("panel").classList.remove("oculto");
+
+  const k = $("kpis"); k.innerHTML = "";
+  [[res.registros, "Registros"], [res.analisis, "CSV analizados"], [res.analisisHoy, "Análisis hoy"], [res.filasProcesadas, "Filas procesadas"]]
+    .forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", Number(v).toLocaleString("es-PE")), celda("span", t)); k.append(d); });
+
+  registros = reg.registros; pintarRegistros();
+
+  const t = $("tablaAna"); t.innerHTML = "";
+  const h = document.createElement("tr"); ["Archivo", "Filas", "Columnas", "Fecha (UTC)"].forEach((x) => h.append(celda("th", x))); t.append(h);
+  res.ultimos.forEach((u) => { const r = document.createElement("tr"); [u.archivo, u.filas, u.columnas, u.creado].forEach((x) => r.append(celda("td", x))); t.append(r); });
+}
+
+function pintarRegistros() {
+  const q = $("q").value.trim().toLowerCase();
+  const lista = q ? registros.filter((r) => [r.nombre, r.grado, r.observacion].join(" ").toLowerCase().includes(q)) : registros;
+  const t = $("tabla"); t.innerHTML = "";
+  const h = document.createElement("tr"); ["ID", "Nombre", "Grado/Cargo", "Observación", "Fecha (UTC)", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
+  lista.forEach((r) => {
+    const tr = document.createElement("tr");
+    [r.id, r.nombre, r.grado, r.observacion, r.creado].forEach((x) => tr.append(celda("td", x)));
+    const td = document.createElement("td"), b = celda("button", "Eliminar", "btn peligro");
+    b.addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar el registro de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
+      await api("/api/admin/registros?id=" + r.id, { method: "DELETE" });
+      cargar();
+    });
+    td.append(b); tr.append(td); t.append(tr);
+  });
+}
+
+async function login() {
+  const err = $("loginErr"); err.classList.add("oculto");
+  const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+  if (r.ok) { $("pw").value = ""; cargar(); }
+  else { err.textContent = (await r.json()).error || "Error"; err.classList.remove("oculto"); }
+}
+$("btnLogin").addEventListener("click", login);
+$("pw").addEventListener("keydown", (e) => e.key === "Enter" && login());
+$("q").addEventListener("input", pintarRegistros);
+$("btnRefrescar").addEventListener("click", cargar);
+$("btnCsv").addEventListener("click", () => (location.href = "/api/admin/registros?format=csv"));
+$("btnLogout").addEventListener("click", async () => { await fetch("/api/admin/logout", { method: "POST" }); mostrarLogin(); });
+
+cargar().catch(() => mostrarLogin());
+</script>
+</body>
+</html>

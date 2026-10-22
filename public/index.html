@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistema de Análisis Big Data</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"><h1>📊 Sistema de Análisis Big Data</h1></header>
+
+  <div class="layout" id="app">
+    <nav class="sidebar">
+      <div class="grupo">Análisis de datos</div>
+      <button class="nav activo" data-view="csv">📁 Cargar CSV</button>
+      <button class="nav" data-view="stats">🧮 Estadística</button>
+      <button class="nav" data-view="graficos">📈 Gráficos</button>
+      <button class="nav" data-view="calc">➗ Calculadora</button>
+      <div class="grupo">Gestión interna</div>
+      <button class="nav" data-view="registro">📝 Registro de datos</button>
+      <button class="nav salir" id="btnSalir">🚪 Salir del sistema</button>
+    </nav>
+
+    <main class="content">
+      <!-- CARGAR CSV -->
+      <section id="view-csv">
+        <h2>📁 Análisis de archivo CSV</h2>
+        <div class="card">
+          <label class="drop" id="drop">
+            <input type="file" id="archivo" accept=".csv,.txt,text/csv">
+            <div id="dropTexto">Arrastra tu archivo CSV aquí<br>o haz clic para cargarlo</div>
+          </label>
+          <p class="hint">El archivo se procesa en tu navegador; no se sube su contenido a ningún servidor.</p>
+          <button class="btn" id="btnProcesar" disabled>Procesar</button>
+        </div>
+        <div class="card"><h3>Resultado de validación</h3><pre class="salida" id="validacion">Aún no se ha procesado ningún archivo.</pre></div>
+        <div class="card">
+          <div class="row">
+            <div><h3>Vista previa de datos</h3></div>
+            <div><label for="buscar">Filtrar filas</label><input id="buscar" placeholder="Buscar texto…"></div>
+            <button class="btn sec" id="btnExportTabla" disabled>⬇ Exportar CSV</button>
+          </div>
+          <div class="tabla-wrap" style="margin-top:12px"><table id="tablaDatos"></table></div>
+          <p class="hint" id="infoPreview"></p>
+        </div>
+      </section>
+
+      <!-- ESTADISTICA -->
+      <section id="view-stats" class="oculto">
+        <h2>🧮 Estadística del archivo</h2>
+        <div class="kpis" id="kpis"></div>
+        <div class="card">
+          <div class="row"><h3>Resumen por columna numérica</h3><button class="btn sec" id="btnExportStats" disabled>⬇ Exportar reporte</button></div>
+          <div class="tabla-wrap"><table id="tablaStats"></table></div>
+          <p class="hint" id="statsVacio">Carga y procesa un CSV para ver estadísticas.</p>
+        </div>
+        <div class="card"><h3>Matriz de correlación (Pearson)</h3><div class="tabla-wrap"><table id="tablaCorr"></table></div></div>
+      </section>
+
+      <!-- GRAFICOS -->
+      <section id="view-graficos" class="oculto">
+        <h2>📈 Gráficos</h2>
+        <div class="card">
+          <div class="row">
+            <div><label for="gTipo">Tipo</label>
+              <select id="gTipo"><option value="hist">Histograma</option><option value="barras">Barras (categorías)</option><option value="disp">Dispersión</option></select></div>
+            <div><label for="gX">Columna X</label><select id="gX"></select></div>
+            <div id="gYwrap" class="oculto"><label for="gY">Columna Y</label><select id="gY"></select></div>
+            <button class="btn" id="btnGraficar">Graficar</button>
+          </div>
+          <p class="hint" id="gMsg">Carga y procesa un CSV para graficar.</p>
+          <div class="chart-box"><canvas id="canvas"></canvas></div>
+        </div>
+      </section>
+
+      <!-- CALCULADORA -->
+      <section id="view-calc" class="oculto">
+        <h2>➗ Cálculo</h2>
+        <div class="card">
+          <div class="row">
+            <div><label for="vA">Valor A</label><input type="number" id="vA" step="any" value="0"></div>
+            <div><label for="vB">Valor B</label><input type="number" id="vB" step="any" value="0"></div>
+            <div><label for="op">Operación</label>
+              <select id="op"><option value="+">Suma</option><option value="-">Resta</option><option value="*">Multiplicación</option><option value="/">División</option><option value="^">Potencia</option><option value="%">Módulo</option></select></div>
+            <button class="btn" id="btnCalc">Calcular</button>
+          </div>
+          <div class="msg" id="resCalc">Resultado: —</div>
+        </div>
+      </section>
+
+      <!-- REGISTRO -->
+      <section id="view-registro" class="oculto">
+        <h2>📝 Registro de datos</h2>
+        <form class="card" id="formRegistro" autocomplete="off">
+          <div class="row">
+            <div><label for="rNombre">Nombre completo</label><input id="rNombre" required maxlength="100"></div>
+            <div><label for="rGrado">Grado / Cargo</label><input id="rGrado" required maxlength="80"></div>
+          </div>
+          <div style="margin-top:12px"><label for="rObs">Observación</label><textarea id="rObs" maxlength="500"></textarea></div>
+          <input class="trampa" id="rWeb" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p><button class="btn" type="submit">Guardar</button></p>
+          <div class="msg oculto" id="resRegistro"></div>
+        </form>
+      </section>
+
+      <!-- SALIDA -->
+      <section id="view-salir" class="oculto">
+        <div class="centro card">
+          <h2>👋 Sesión finalizada</h2>
+          <p>Se limpiaron los datos cargados en este navegador.</p>
+          <button class="btn" id="btnVolver">Volver a entrar</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

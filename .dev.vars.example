@@ -1,0 +1,2 @@
+ADMIN_PASSWORD=cambia-esta-clave
+SESSION_SECRET=una-cadena-larga-y-aleatoria-de-32-o-mas-caracteres

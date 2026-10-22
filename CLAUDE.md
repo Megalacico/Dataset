@@ -1,0 +1,48 @@
+# Proyecto: Sistema de Análisis Big Data (Cloudflare)
+
+Proyecto universitario (UPC). Réplica ampliada de una demo en Gradio que mostró el profesor
+("Sistema de Análisis Big Data"), pero desplegada en Cloudflare en vez de Gradio.
+
+## Objetivo
+App web pública (sin login para usuarios) + panel de administrador oculto en `/admin`.
+Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, módulo extra) y más.
+
+## Stack
+- Frontend estático en `public/` (HTML/CSS/JS puro, tema oscuro tipo dashboard, Chart.js por CDN).
+- Backend: Cloudflare Pages Functions en `functions/` (Workers).
+- Base de datos: Cloudflare D1 (SQLite), binding `DB`.
+- Secretos: `ADMIN_PASSWORD`, `SESSION_SECRET` (nunca en el código).
+
+## Estructura
+- `public/index.html`, `app.js`, `style.css`: app pública con vistas (CSV, Estadística, Gráficos, Calculadora, Registro, Salir).
+- `public/admin.html`: panel admin (login, ver/buscar/eliminar registros, exportar CSV, métricas). `noindex`, sin enlaces desde la app.
+- `functions/api/registro.js` (POST público), `analisis.js` (POST público, solo metadatos).
+- `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.
+- `functions/_lib/auth.js`: HMAC, cookie HttpOnly/Secure/SameSite=Strict, 8 h.
+- `schema.sql`: tablas `registros` y `analisis`.
+
+## Decisiones de diseño
+- El CSV se procesa en el navegador; al servidor solo van nombre, nº de filas y columnas.
+- Todo texto de usuario se pinta con `textContent` (sin `innerHTML` con datos) para evitar XSS.
+- Exportaciones CSV neutralizan fórmulas (`=`, `+`, `-`, `@`).
+- Campo trampa `web` en el registro como anti-bots.
+
+## Estado
+Código completo y con sintaxis verificada (`node --check`), pero **aún no desplegado ni probado en Cloudflare**.
+
+## Siguientes pasos sugeridos
+1. Seguir `README.md` para crear D1, secretos y desplegar (`wrangler pages deploy public`).
+2. Probar con `public/sample.csv` todas las vistas y el flujo `/admin`.
+3. Añadir rate limiting en Cloudflare para `/api/admin/login` (o Cloudflare Access sobre `/admin*`).
+4. Ideas extra: gráficos de líneas/boxplot, detección de outliers, limpiar nulos, más roles, i18n, tests.
+5. Personalizar título/branding según el tema del proyecto del curso.
+
+## Comandos
+```bash
+npx wrangler pages dev public --d1 DB=bigdata-db   # local (requiere .dev.vars)
+npx wrangler pages deploy public --project-name=bigdata-app
+```
+
+## Convenciones
+- Idioma de la UI y comentarios: español.
+- Sin dependencias de build; mantener HTML/JS plano.

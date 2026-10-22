@@ -1,0 +1,11 @@
+id,nombre,edad,altura_cm,peso_kg,carrera,nota_final
+1,Ana,20,162,55,Computación,16.5
+2,Luis,22,175,70,Sistemas,14
+3,María,19,158,52,Computación,18
+4,Carlos,23,180,82,Industrial,12.5
+5,Lucía,21,165,58,Sistemas,15
+6,Jorge,24,178,77,Industrial,13
+7,Sofía,20,160,54,Computación,17
+8,Diego,22,182,85,Sistemas,11.5
+9,Valeria,19,167,60,Computación,16
+10,Andrés,25,176,74,Industrial,14.5
