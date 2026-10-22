@@ -4,11 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Administración</title>
+  <title>DataLab · Administración</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 23V15M14 23V9M20 23v-6M26 23V12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>try { const t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar"><h1>🔒 Panel de administración</h1></header>
+  <header class="cabecera">
+    <div class="cabecera-fila">
+      <div class="marca">
+        <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--acento)"/><path d="M8 23V15M14 23V9M20 23v-6M26 23V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+        <div><b>DataLab</b><span>Panel de administración</span></div>
+      </div>
+    </div>
+  </header>
 
   <!-- LOGIN -->
   <div class="login card" id="loginBox">
@@ -25,15 +34,15 @@
     <div class="row" style="margin-bottom:16px">
       <h2>Resumen</h2>
       <button class="btn sec" id="btnRefrescar">↻ Actualizar</button>
-      <button class="btn sec" id="btnCsv">⬇ Exportar registros</button>
+      <button class="btn sec" id="btnCsv">⬇ Exportar sugerencias</button>
       <button class="btn sec" id="btnLogout">Cerrar sesión</button>
     </div>
     <div class="kpis" id="kpis"></div>
 
     <div class="card">
       <div class="row">
-        <div><h3>Registros guardados</h3><p class="hint" id="qInfo"></p></div>
-        <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, grado u observación…"></div>
+        <div><h3>Sugerencias recibidas</h3><p class="hint" id="qInfo"></p></div>
+        <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, carrera o comentario…"></div>
       </div>
       <div class="tabla-wrap" style="margin-top:12px"><table id="tabla"></table></div>
     </div>
@@ -68,7 +77,7 @@ async function cargar() {
   $("loginBox").classList.add("oculto"); $("panel").classList.remove("oculto");
 
   const k = $("kpis"); k.innerHTML = "";
-  [[res.registros, "Registros"], [res.analisis, "CSV analizados"], [res.analisisHoy, "Análisis hoy"], [res.filasProcesadas, "Filas procesadas"]]
+  [[res.registros, "Sugerencias"], [res.analisis, "CSV analizados"], [res.analisisHoy, "Análisis hoy"], [res.filasProcesadas, "Filas procesadas"]]
     .forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", Number(v).toLocaleString("es-PE")), celda("span", t)); k.append(d); });
 
   registros = reg.registros; pintarRegistros();
@@ -83,13 +92,13 @@ function pintarRegistros() {
   const lista = q ? registros.filter((r) => [r.nombre, r.grado, r.observacion].join(" ").toLowerCase().includes(q)) : registros;
   $("qInfo").textContent = `Mostrando ${lista.length} de ${registros.length}.`;
   const t = $("tabla"); t.innerHTML = "";
-  const h = document.createElement("tr"); ["ID", "Nombre", "Grado/Cargo", "Observación", "Fecha", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
+  const h = document.createElement("tr"); ["ID", "Nombre", "Carrera / curso", "Comentario", "Fecha", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
   lista.forEach((r) => {
     const tr = document.createElement("tr");
     [r.id, r.nombre, r.grado, r.observacion, fecha(r.creado)].forEach((x) => tr.append(celda("td", x)));
     const td = document.createElement("td"), b = celda("button", "Eliminar", "btn peligro");
     b.addEventListener("click", async () => {
-      if (!confirm(`¿Eliminar el registro de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
+      if (!confirm(`¿Eliminar la sugerencia de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
       b.disabled = true;
       try {
         const d = await (await api("/api/admin/registros?id=" + r.id, { method: "DELETE" })).json();

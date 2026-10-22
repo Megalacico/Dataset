@@ -1,15 +1,18 @@
-# Sistema de Análisis Big Data — Cloudflare Pages + Workers + D1
+# DataLab — análisis de datos para estudiantes (Cloudflare Pages + Workers + D1)
 
-App pública (cualquiera la usa) con un panel de administrador oculto en `/admin`.
+Herramienta educativa pública para estudiantes y guía para docentes, con un panel de administrador oculto en `/admin`.
+
+En producción: https://bigdata-app.pages.dev
 
 ## Funciones
 - **Cargar CSV**: validación (filas, columnas, nulos, duplicados), botón de datos de ejemplo, vista previa paginada con filtro y orden por columna, exportar.
 - **Limpieza**: quitar duplicados o filas con vacíos, rellenar vacíos (media, mediana, moda o valor), quitar valores atípicos (IQR), renombrar/eliminar columnas, mayúsculas/minúsculas, historial con deshacer.
 - **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos, perfil de todas las columnas (tipo, únicos, moda) y matriz de correlación.
 - **Gráficos**: histograma, barras, pastel, líneas y dispersión con recta de tendencia y R² (Chart.js), descarga en PNG.
-- **Calculadora**: suma, resta, multiplicación, división, potencia y módulo.
-- **Registro de datos**: se guarda en D1 (público, con campo trampa anti-bots).
-- **Salir del sistema**: limpia los datos del navegador.
+- **Herramientas**: estadística rápida de una lista de números y calculadora.
+- **Guía**: recorrido para estudiantes y actividades sugeridas para docentes; glosario de conceptos en Inicio.
+- **Sugerencias**: formulario guardado en D1 (con campo trampa anti-bots).
+- **Borrar datos**: quita el dataset cargado del navegador. Tema claro/oscuro.
 - **/admin** (no enlazado, `noindex`): login con contraseña, ver/buscar/eliminar registros, exportar CSV y métricas de uso.
 
 El CSV se procesa **en el navegador**; al servidor solo llegan metadatos (nombre, nº de filas y columnas).

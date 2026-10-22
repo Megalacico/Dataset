@@ -1,22 +1,22 @@
-# Proyecto: Sistema de Análisis Big Data (Cloudflare)
+# Proyecto: DataLab — análisis de datos para estudiantes (Cloudflare)
 
-Proyecto universitario (UPC). Réplica ampliada de una demo en Gradio que mostró el profesor
-("Sistema de Análisis Big Data"), pero desplegada en Cloudflare en vez de Gradio.
+Proyecto universitario (UPC). Nació de una demo en Gradio del profesor, pero ahora tiene identidad propia
+("DataLab"): herramienta educativa para estudiantes y guía para docentes. No debe parecerse visualmente a esa demo.
 
 ## Objetivo
 App web pública (sin login para usuarios) + panel de administrador oculto en `/admin`.
 Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, módulo extra) y más.
 
 ## Stack
-- Frontend estático en `public/` (HTML/CSS/JS puro, tema oscuro tipo dashboard, Chart.js por CDN).
+- Frontend estático en `public/` (HTML/CSS/JS puro, tema claro por defecto + oscuro con botón/sistema, navegación por pestañas superiores, Chart.js por CDN).
 - Backend: Cloudflare Pages Functions en `functions/` (Workers).
 - Base de datos: Cloudflare D1 (SQLite), binding `DB`.
 - Secretos: `ADMIN_PASSWORD`, `SESSION_SECRET` (nunca en el código).
 
 ## Estructura
-- `public/index.html`, `app.js`, `style.css`: app pública con vistas (CSV, Limpieza, Estadística, Gráficos, Calculadora, Registro, Salir).
+- `public/index.html`, `app.js`, `style.css`: app pública con vistas (Inicio, Datos, Limpieza, Estadística, Gráficos, Herramientas, Guía, Sugerencias); navegación por `#hash`.
 - `public/admin.html`: panel admin (login, ver/buscar/eliminar registros, exportar CSV, métricas). `noindex`, sin enlaces desde la app.
-- `functions/api/registro.js` (POST público), `analisis.js` (POST público, solo metadatos).
+- `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/curso y comentario), `analisis.js` (POST público, solo metadatos).
 - `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.
 - `functions/_lib/auth.js`: HMAC, cookie HttpOnly/Secure/SameSite=Strict, 8 h.
 - `schema.sql`: tablas `registros`, `analisis` e `intentos_login` (idempotente, `IF NOT EXISTS`).
@@ -30,7 +30,7 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - Si Chart.js no carga desde el CDN, la app sigue funcionando y solo los gráficos muestran un aviso.
 
 ## Estado
-Código completo y con sintaxis verificada (`node --check`), pero **aún no desplegado ni probado en Cloudflare**.
+Desplegado en https://bigdata-app.pages.dev (proyecto Pages `bigdata-app`, D1 `bigdata-db`).
 
 ## Siguientes pasos sugeridos
 1. Seguir `README.md` para crear D1, secretos y desplegar (`wrangler pages deploy public`).

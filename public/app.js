@@ -8,18 +8,37 @@ const estado = {
 };
 
 /* ---------- Navegación ---------- */
-const vistas = ["csv", "limpieza", "stats", "graficos", "calc", "registro", "salir"];
+const vistas = ["inicio", "datos", "limpieza", "stats", "graficos", "herramientas", "guia", "sugerencias"];
 function ir(v) {
+  if (!vistas.includes(v)) v = "inicio";
   vistas.forEach((x) => $("view-" + x).classList.toggle("oculto", x !== v));
   document.querySelectorAll(".nav[data-view]").forEach((b) => b.classList.toggle("activo", b.dataset.view === v));
+  if (location.hash !== "#" + v) history.replaceState(null, "", v === "inicio" ? location.pathname : "#" + v);
+  window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".nav[data-view]").forEach((b) => b.addEventListener("click", () => ir(b.dataset.view)));
-$("btnSalir").addEventListener("click", () => {
-  limpiar();
-  document.querySelectorAll(".nav[data-view]").forEach((b) => b.classList.remove("activo"));
-  ir("salir");
+// Enlaces internos (botones y <a data-ir>)
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-ir]");
+  if (!el) return;
+  ev.preventDefault();
+  ir(el.dataset.ir);
 });
-$("btnVolver").addEventListener("click", () => ir("csv"));
+$("btnBorrar").addEventListener("click", () => {
+  if (!confirm("¿Quitar los datos cargados de esta página? Los cambios no exportados se perderán.")) return;
+  limpiar();
+  aviso("Se borraron los datos de este navegador.");
+  ir("inicio");
+});
+
+/* ---------- Tema claro/oscuro ---------- */
+const temaActual = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+$("btnTema").addEventListener("click", () => {
+  const t = temaActual() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("tema", t); } catch { /* sin almacenamiento */ }
+  if (estado.grafico) $("btnGraficar").click(); // redibuja con los colores del tema
+});
 
 /* ---------- Utilidades ---------- */
 function celda(tag, texto, clase) {
@@ -79,10 +98,11 @@ function limpiar() {
   if (estado.grafico) { estado.grafico.destroy(); estado.grafico = null; }
   $("archivo").value = "";
   $("buscar").value = "";
-  $("dropTexto").replaceChildren("Arrastra tu archivo CSV aquí", document.createElement("br"), "o haz clic para cargarlo");
+  const b = document.createElement("b"); b.textContent = "Elige un archivo CSV";
+  $("dropTexto").replaceChildren(b, " o arrástralo aquí");
   $("btnProcesar").disabled = true;
   $("validacion").textContent = "Aún no se ha procesado ningún archivo.";
-  $("gMsg").textContent = "Carga y procesa un CSV para graficar.";
+  $("gMsg").textContent = "Primero carga un archivo en Datos.";
   ["gX", "gY", "lCol"].forEach((id) => $(id).replaceChildren());
   renderTodo();
 }
@@ -133,6 +153,7 @@ function elegir(f) {
   $("dropTexto").textContent = `📄 ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
   $("btnProcesar").disabled = false;
 }
+$("btnEjemploInicio").addEventListener("click", () => { ir("datos"); $("btnEjemplo").click(); });
 $("btnEjemplo").addEventListener("click", async () => {
   try {
     const r = await fetch("/sample.csv");
@@ -294,7 +315,7 @@ function renderStats() {
     estado.numericas.forEach((_, b) => {
       const v = a === b ? 1 : pearson(cols[a], cols[b]);
       const td = celda("td", fmt(v), "num");
-      if (esFinito(v)) td.style.background = v >= 0 ? `rgba(99,102,241,${Math.abs(v) * 0.7})` : `rgba(248,113,113,${Math.abs(v) * 0.7})`;
+      if (esFinito(v)) td.style.background = v >= 0 ? `rgba(20,184,166,${Math.abs(v) * 0.55})` : `rgba(239,68,68,${Math.abs(v) * 0.5})`;
       r.append(td);
     });
     c.append(r);
@@ -481,11 +502,13 @@ function renderLimpieza() {
 }
 
 /* ---------- Gráficos ---------- */
-const COLORES = ["#6366f1", "#34d399", "#fbbf24", "#f87171", "#38bdf8", "#a78bfa", "#fb923c", "#2dd4bf", "#94a3b8"];
-// Si el CDN de Chart.js no carga, el resto de la app debe seguir funcionando.
-if (window.Chart) {
-  Chart.defaults.color = "#cbd5e1";
-  Chart.defaults.borderColor = "#263248";
+const COLORES = ["#0d9488", "#2563eb", "#f59e0b", "#e11d48", "#7c3aed", "#0891b2", "#ea580c", "#65a30d", "#64748b"];
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// Ajusta Chart.js a los colores del tema actual (se llama antes de cada gráfico).
+function coloresGrafico() {
+  Chart.defaults.color = cssVar("--chart-texto");
+  Chart.defaults.borderColor = cssVar("--chart-rejilla");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 }
 function prepararSelects() {
   const llenar = (id, solo) => {
@@ -495,10 +518,10 @@ function prepararSelects() {
     if ([...s.options].some((o) => o.value === previo)) s.value = previo;
   };
   llenar("gX"); llenar("gY"); llenar("lCol");
-  $("gMsg").textContent = estado.filas.length ? "Elige tipo y columnas, luego pulsa Graficar." : "Carga y procesa un CSV para graficar.";
+  $("gMsg").textContent = estado.filas.length ? "Elige tipo y columnas, luego pulsa Graficar." : "Primero carga un archivo en Datos.";
 }
 $("gTipo").addEventListener("change", () => $("gYwrap").classList.toggle("oculto", !["disp", "linea"].includes($("gTipo").value)));
-const ejes = (x, y) => ({ scales: { x: { title: { display: true, text: x, color: "#94a3b8" } }, y: { title: { display: true, text: y, color: "#94a3b8" } } } });
+const ejes = (x, y) => ({ scales: { x: { title: { display: true, text: x } }, y: { title: { display: true, text: y } } } });
 function conteoCategorias(x, limite) {
   const cuenta = new Map();
   estado.filas.forEach((r) => { const k = r[x] || "(vacío)"; cuenta.set(k, (cuenta.get(k) || 0) + 1); });
@@ -509,7 +532,8 @@ function conteoCategorias(x, limite) {
 }
 $("btnGraficar").addEventListener("click", () => {
   if (!window.Chart) { $("gMsg").textContent = "❌ No se pudo cargar la librería de gráficos. Revisa tu conexión y recarga la página."; return; }
-  if (!estado.filas.length) { $("gMsg").textContent = "Primero carga y procesa un CSV."; return; }
+  if (!estado.filas.length) { $("gMsg").textContent = "Primero carga un archivo en Datos."; return; }
+  coloresGrafico();
   const tipo = $("gTipo").value, x = +$("gX").value, y = +$("gY").value;
   const nx = estado.cab[x], ny = estado.cab[y];
   const reqNum = (cols, txt) => { if (cols.every((c) => estado.numericas.includes(c))) return true; $("gMsg").textContent = txt; return false; };
@@ -525,7 +549,7 @@ $("btnGraficar").addEventListener("click", () => {
   } else if (tipo === "barras" || tipo === "pastel") {
     const top = conteoCategorias(x, tipo === "pastel" ? 9 : 15);
     const ds = { label: `Frecuencia de ${nx}`, data: top.map((e) => e[1]) };
-    if (tipo === "pastel") cfg = { type: "pie", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES, borderColor: "#131a26" }] } };
+    if (tipo === "pastel") cfg = { type: "pie", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES, borderColor: cssVar("--panel") }] } };
     else cfg = { type: "bar", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES[5] }] }, options: ejes(nx, "Frecuencia") };
   } else if (tipo === "linea") {
     if (!reqNum([y], "El gráfico de líneas requiere una columna Y numérica.")) return;
@@ -564,13 +588,14 @@ $("btnPng").addEventListener("click", () => {
   const src = $("canvas"), c = document.createElement("canvas");
   c.width = src.width; c.height = src.height;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#131a26"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(src, 0, 0);
+  ctx.fillStyle = cssVar("--panel"); ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(src, 0, 0);
   c.toBlob((b) => b && descargarBlob(`grafico_${baseNombre(estado.nombre)}.png`, b));
 });
 
 /* ---------- Render general ---------- */
 function renderTodo() {
   const hay = estado.filas.length > 0;
+  $("btnBorrar").classList.toggle("oculto", !hay);
   $("dsInfo").textContent = hay
     ? `${estado.nombre} · ${num(estado.filas.length)} filas × ${estado.cab.length} col.${estado.historial.length ? " (modificado)" : ""}`
     : "Sin datos cargados";
@@ -578,6 +603,29 @@ function renderTodo() {
   renderStats();
   renderLimpieza();
 }
+
+/* ---------- Estadística rápida ---------- */
+$("formQs").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  // Con ";" o saltos de línea, la coma se toma como decimal (3,5); si no, la coma separa valores.
+  const texto = $("qsDatos").value;
+  const partes = (/[;\n]/.test(texto) ? texto.split(/[;\n\t]+/) : texto.split(/[,\s]+/)).map((x) => x.trim()).filter(Boolean);
+  const vals = partes.map(aNum), malos = partes.filter((_, i) => !esFinito(vals[i]));
+  const nums = vals.filter(esFinito);
+  const msg = $("qsMsg"), wrap = $("qsWrap");
+  if (nums.length < 1) { msg.textContent = "Escribe al menos un número."; msg.classList.remove("oculto"); wrap.classList.add("oculto"); return; }
+  const ord = Float64Array.from(nums).sort(), n = nums.length, media = nums.reduce((a, b) => a + b, 0) / n;
+  const sd = n > 1 ? Math.sqrt(nums.reduce((a, b) => a + (b - media) ** 2, 0) / (n - 1)) : 0;
+  const m = moda(nums);
+  const filas = [["Cantidad (n)", n], ["Suma", nums.reduce((a, b) => a + b, 0)], ["Media", media], ["Mediana", cuantil(ord, 0.5)],
+    ["Moda", m.veces > 1 ? m.valor : "—"], ["Desviación estándar (muestral)", sd], ["Varianza (muestral)", sd * sd],
+    ["Mínimo", ord[0]], ["Q1", cuantil(ord, 0.25)], ["Q3", cuantil(ord, 0.75)], ["Máximo", ord[n - 1]], ["Rango", ord[n - 1] - ord[0]]];
+  const t = $("tablaQs"); t.replaceChildren(fila("th", ["Medida", "Valor"]));
+  filas.forEach((f) => t.append(fila("td", f, "num")));
+  wrap.classList.remove("oculto");
+  msg.textContent = malos.length ? `Se ignoraron ${malos.length} valor(es) no numéricos: ${malos.slice(0, 5).join(", ")}${malos.length > 5 ? "…" : ""}` : "";
+  msg.classList.toggle("oculto", !malos.length);
+});
 
 /* ---------- Calculadora ---------- */
 $("formCalc").addEventListener("submit", (ev) => {
@@ -611,3 +659,5 @@ $("formRegistro").addEventListener("submit", async (ev) => {
 
 actualizarOpLimpieza();
 renderTodo();
+ir(location.hash.slice(1) || "inicio");
+window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
