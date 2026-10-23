@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="DataLab: carga, limpia, analiza y grafica archivos CSV en tu navegador. Hecho para estudiantes y como guía para docentes.">
+  <meta name="description" content="DataLab: carga, limpia, analiza y grafica archivos CSV directamente en tu navegador.">
   <meta name="theme-color" content="#0f766e">
-  <title>DataLab · Análisis de datos para estudiantes</title>
+  <title>DataLab · Análisis de datos CSV</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 23V15M14 23V9M20 23v-6M26 23V12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <script>
     // Aplica el tema guardado antes de pintar para evitar parpadeos
@@ -16,9 +16,9 @@
 <body>
   <header class="cabecera">
     <div class="cabecera-fila">
-      <a class="marca" href="#" data-ir="inicio" aria-label="DataLab, ir al inicio">
+      <a class="marca" href="#" data-ir="datos" aria-label="DataLab">
         <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--acento)"/><path d="M8 23V15M14 23V9M20 23v-6M26 23V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
-        <div><b>DataLab</b><span>Análisis de datos para estudiantes</span></div>
+        <div><b>DataLab</b><span>Análisis de datos CSV</span></div>
       </a>
       <div class="dataset-info" id="dsBox"><span id="dsInfo">Sin datos cargados</span><button class="chip-btn oculto" id="btnBorrar" title="Quitar los datos de este navegador">Borrar datos ✕</button></div>
       <button class="icono-btn" id="btnTema" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema claro u oscuro">
@@ -26,79 +26,25 @@
       </button>
     </div>
     <nav class="pestanas" aria-label="Secciones">
-      <button class="nav activo" data-view="inicio">Inicio</button>
-      <button class="nav" data-view="datos">1 · Datos</button>
-      <button class="nav" data-view="limpieza">2 · Limpieza</button>
-      <button class="nav" data-view="stats">3 · Estadística</button>
-      <button class="nav" data-view="graficos">4 · Gráficos</button>
+      <button class="nav activo" data-view="datos">Datos</button>
+      <button class="nav" data-view="limpieza">Limpieza</button>
+      <button class="nav" data-view="stats">Estadística</button>
+      <button class="nav" data-view="graficos">Gráficos</button>
       <button class="nav" data-view="herramientas">Herramientas</button>
-      <button class="nav" data-view="guia">Guía</button>
       <button class="nav" data-view="sugerencias">Sugerencias</button>
     </nav>
   </header>
 
   <main class="content">
-    <!-- INICIO -->
-    <section id="view-inicio">
-      <div class="card hero">
-        <div>
-          <h2>Entiende tus datos sin instalar nada</h2>
-          <p>Sube un archivo CSV, límpialo, obtén estadísticas descriptivas y crea gráficos en minutos. Pensado para aprender análisis de datos en clase y como material de apoyo para docentes.</p>
-          <div class="acciones">
-            <button class="btn grande" data-ir="datos">Subir mi archivo</button>
-            <button class="btn sec grande" id="btnEjemploInicio">Probar con datos de ejemplo</button>
-          </div>
-          <div class="privacidad">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            Tu archivo se procesa en tu navegador; su contenido no se sube a ningún servidor.
-          </div>
-        </div>
-        <svg class="hero-figura" viewBox="0 0 320 220" role="img" aria-label="Ilustración de un gráfico de barras con una línea de tendencia">
-          <rect x="1" y="1" width="318" height="218" rx="16" fill="var(--panel)" stroke="var(--borde)"/>
-          <g stroke="var(--borde)"><path d="M40 60H290M40 110H290M40 160H290"/></g>
-          <g fill="var(--acento2)" opacity=".85"><rect x="55" y="120" width="28" height="70" rx="5"/><rect x="100" y="95" width="28" height="95" rx="5"/><rect x="145" y="105" width="28" height="85" rx="5"/><rect x="190" y="70" width="28" height="120" rx="5"/><rect x="235" y="50" width="28" height="140" rx="5"/></g>
-          <path d="M60 135 L115 108 L160 112 L205 82 L250 60" fill="none" stroke="var(--acento)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-          <g fill="var(--acento)"><circle cx="60" cy="135" r="5"/><circle cx="115" cy="108" r="5"/><circle cx="160" cy="112" r="5"/><circle cx="205" cy="82" r="5"/><circle cx="250" cy="60" r="5"/></g>
-          <path d="M40 190H290" stroke="var(--suave)" stroke-width="2"/>
-        </svg>
-      </div>
-
-      <div class="pasos">
-        <div class="card paso"><div class="num">1</div><h3>Carga y valida</h3><p>Detectamos el separador, contamos filas, columnas, celdas vacías y duplicados.</p></div>
-        <div class="card paso"><div class="num">2</div><h3>Limpia</h3><p>Quita duplicados y valores atípicos, rellena vacíos y renombra columnas. Todo se puede deshacer.</p></div>
-        <div class="card paso"><div class="num">3</div><h3>Analiza y grafica</h3><p>Media, mediana, cuartiles, correlación, histogramas, dispersión con tendencia y más.</p></div>
-      </div>
-
-      <div class="columnas-2">
-        <div class="card glosario">
-          <h3>Conceptos clave</h3>
-          <details><summary>Media y mediana</summary><p>La media es el promedio de los valores. La mediana es el valor del centro al ordenarlos; es más robusta cuando hay valores extremos.</p></details>
-          <details><summary>Desviación estándar</summary><p>Mide qué tan dispersos están los datos alrededor de la media. Un valor pequeño indica datos parecidos entre sí.</p></details>
-          <details><summary>Cuartiles e IQR</summary><p>Q1 y Q3 dejan el 25 % y el 75 % de los datos por debajo. El rango intercuartílico (IQR = Q3 − Q1) se usa para detectar valores atípicos.</p></details>
-          <details><summary>Correlación de Pearson</summary><p>Va de −1 a 1 e indica la fuerza de una relación lineal entre dos variables. Correlación no implica causalidad.</p></details>
-          <details><summary>R² (coeficiente de determinación)</summary><p>Indica qué proporción de la variación de Y explica la recta de tendencia. Un R² de 0,8 significa que la recta explica el 80 %.</p></details>
-        </div>
-        <div class="card">
-          <h3>¿Eres docente?</h3>
-          <p class="hint">DataLab puede servir como guía en clase: los estudiantes trabajan con sus propios datos y nada se guarda en el servidor.</p>
-          <p class="hint">En la sección <b>Guía</b> encontrarás un recorrido paso a paso y actividades listas para usar con el dataset de ejemplo.</p>
-          <div class="acciones">
-            <button class="btn sec" data-ir="guia">Ver la guía</button>
-            <a class="btn sec" href="/sample.csv" download="dataset_ejemplo.csv">⬇ Descargar dataset de ejemplo</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- DATOS -->
-    <section id="view-datos" class="oculto">
-      <div class="titulo-vista"><h2>Datos</h2><p>Paso 1 de 4</p></div>
+    <section id="view-datos">
+      <div class="titulo-vista"><h2>Datos</h2></div>
       <div class="card">
         <label class="drop" id="drop">
           <input type="file" id="archivo" accept=".csv,.tsv,.txt,text/csv">
           <div id="dropTexto"><b>Elige un archivo CSV</b> o arrástralo aquí</div>
         </label>
-        <p class="hint">Separadores admitidos: coma, punto y coma, tabulación y barra vertical. Tamaño máximo: 25 MB.</p>
+        <p class="hint">El archivo se procesa en tu navegador; no se sube a ningún servidor. Separadores: coma, punto y coma, tabulación o barra. Máx. 25 MB.</p>
         <div class="acciones">
           <button class="btn" id="btnProcesar" disabled>Procesar</button>
           <button class="btn sec" id="btnEjemplo">Usar datos de ejemplo</button>
@@ -122,7 +68,7 @@
 
     <!-- LIMPIEZA -->
     <section id="view-limpieza" class="oculto">
-      <div class="titulo-vista"><h2>Limpieza</h2><p>Paso 2 de 4</p></div>
+      <div class="titulo-vista"><h2>Limpieza</h2></div>
       <p class="hint vacio-aviso">Primero carga un archivo en <a href="#" data-ir="datos">Datos</a>.</p>
       <div class="card">
         <h3>Operaciones rápidas</h3>
@@ -152,8 +98,6 @@
           <button class="btn req-datos" id="btnAplicar" disabled>Aplicar</button>
         </div>
         <div class="msg oculto" id="lMsg"></div>
-        <details class="ayuda"><summary>¿Cuándo usar media, mediana o moda?</summary>
-          <p>Usa la <b>media</b> si la columna no tiene valores extremos, la <b>mediana</b> si los tiene (es más robusta) y la <b>moda</b> para columnas de texto o categorías.</p></details>
       </div>
       <div class="card">
         <h3>Valores atípicos por columna numérica</h3>
@@ -168,7 +112,7 @@
 
     <!-- ESTADISTICA -->
     <section id="view-stats" class="oculto">
-      <div class="titulo-vista"><h2>Estadística descriptiva</h2><p>Paso 3 de 4</p></div>
+      <div class="titulo-vista"><h2>Estadística</h2></div>
       <div class="kpis" id="kpis"></div>
       <div class="card">
         <div class="row"><h3>Resumen por columna numérica</h3><button class="btn sec" id="btnExportStats" disabled>⬇ Exportar reporte</button></div>
@@ -179,14 +123,12 @@
       <div class="card">
         <h3>Matriz de correlación (Pearson)</h3>
         <div class="tabla-wrap"><table id="tablaCorr"></table></div>
-        <details class="ayuda"><summary>¿Cómo leer esta matriz?</summary>
-          <p>Cada celda compara dos columnas. Valores cercanos a 1 (turquesa intenso) indican que crecen juntas; cercanos a −1 (rojo intenso), que cuando una sube la otra baja; cercanos a 0, que no hay relación lineal.</p></details>
       </div>
     </section>
 
     <!-- GRAFICOS -->
     <section id="view-graficos" class="oculto">
-      <div class="titulo-vista"><h2>Gráficos</h2><p>Paso 4 de 4</p></div>
+      <div class="titulo-vista"><h2>Gráficos</h2></div>
       <div class="card">
         <div class="row">
           <div><label for="gTipo">Tipo</label>
@@ -204,14 +146,12 @@
         </div>
         <p class="hint" id="gMsg">Primero carga un archivo en Datos.</p>
         <div class="chart-box"><canvas id="canvas" aria-label="Gráfico generado" role="img"></canvas></div>
-        <details class="ayuda"><summary>¿Qué gráfico elijo?</summary>
-          <p><b>Histograma</b>: cómo se distribuye una variable numérica. <b>Barras/pastel</b>: frecuencia de categorías. <b>Líneas</b>: evolución ordenada (por ejemplo, en el tiempo). <b>Dispersión</b>: relación entre dos variables numéricas.</p></details>
       </div>
     </section>
 
     <!-- HERRAMIENTAS -->
     <section id="view-herramientas" class="oculto">
-      <div class="titulo-vista"><h2>Herramientas</h2><p>Cálculos rápidos sin cargar un archivo</p></div>
+      <div class="titulo-vista"><h2>Herramientas</h2></div>
       <div class="columnas-2">
         <form class="card" id="formQs">
           <h3>Estadística rápida</h3>
@@ -236,46 +176,15 @@
       </div>
     </section>
 
-    <!-- GUIA -->
-    <section id="view-guia" class="oculto">
-      <div class="titulo-vista"><h2>Guía</h2><p>Para estudiantes y docentes</p></div>
-      <div class="card">
-        <h3>Recorrido para estudiantes</h3>
-        <ol>
-          <li><b>Carga</b> tu archivo en <a href="#" data-ir="datos">Datos</a> (o usa el de ejemplo) y revisa la validación: ¿cuántas celdas vacías y duplicados hay?</li>
-          <li><b>Explora</b> la vista previa: ordena por una columna numérica para ver sus extremos.</li>
-          <li><b>Limpia</b> en <a href="#" data-ir="limpieza">Limpieza</a>: quita duplicados, decide cómo tratar los vacíos y revisa la tabla de valores atípicos antes de borrarlos.</li>
-          <li><b>Describe</b> en <a href="#" data-ir="stats">Estadística</a>: compara media y mediana de cada columna y busca las correlaciones más fuertes.</li>
-          <li><b>Comunica</b> en <a href="#" data-ir="graficos">Gráficos</a>: elige el gráfico adecuado y descárgalo en PNG para tu informe. Exporta también el CSV limpio y el reporte estadístico.</li>
-        </ol>
-      </div>
-      <div class="card">
-        <h3>Actividades sugeridas para docentes</h3>
-        <p class="hint">Todas funcionan con el <a href="/sample.csv" download="dataset_ejemplo.csv">dataset de ejemplo</a> (estudiantes con edad, altura, peso, carrera y nota) o con datos propios.</p>
-        <details open><summary><b>Actividad 1 · Calidad de datos</b> (15 min)</summary>
-          <p>Carga el dataset y pide identificar celdas vacías, filas duplicadas y el valor atípico de peso. Pregunta: ¿qué decisión de limpieza tomarías en cada caso y por qué? Compara los resultados de rellenar con media frente a mediana.</p></details>
-        <details><summary><b>Actividad 2 · Media vs. mediana</b> (10 min)</summary>
-          <p>Antes y después de quitar los atípicos de <i>peso_kg</i>, anota la media y la mediana. ¿Cuál cambió más? Discute qué medida representa mejor a la mayoría.</p></details>
-        <details><summary><b>Actividad 3 · Correlación y causalidad</b> (20 min)</summary>
-          <p>Observa la matriz de correlación y grafica la dispersión de <i>altura_cm</i> vs. <i>peso_kg</i> y de <i>edad</i> vs. <i>nota_final</i>. Interpreta r y R². ¿Una correlación fuerte demuestra que una variable causa la otra?</p></details>
-        <details><summary><b>Actividad 4 · Comunicar resultados</b> (tarea)</summary>
-          <p>Con un dataset abierto elegido por cada grupo, entregar: CSV limpio, reporte estadístico exportado, dos gráficos en PNG y un párrafo de conclusiones.</p></details>
-      </div>
-      <div class="card">
-        <h3>Privacidad</h3>
-        <p class="hint" style="margin:0">El contenido de los archivos nunca sale del navegador. El servidor solo registra el nombre del archivo y su número de filas y columnas, para estadísticas de uso. Al pulsar «Borrar datos» se eliminan de la página.</p>
-      </div>
-    </section>
-
     <!-- SUGERENCIAS -->
     <section id="view-sugerencias" class="oculto">
-      <div class="titulo-vista"><h2>Sugerencias</h2><p>Ayúdanos a mejorar DataLab</p></div>
+      <div class="titulo-vista"><h2>Sugerencias</h2></div>
       <form class="card" id="formRegistro" autocomplete="off" style="max-width:720px">
         <div class="row">
           <div><label for="rNombre">Nombre</label><input id="rNombre" required minlength="2" maxlength="100"></div>
-          <div><label for="rGrado">Carrera y ciclo (o curso que dictas)</label><input id="rGrado" required minlength="2" maxlength="80" placeholder="Ej.: Ing. de Sistemas, 5.º ciclo"></div>
+          <div><label for="rGrado">Carrera o área</label><input id="rGrado" required minlength="2" maxlength="80"></div>
         </div>
-        <div class="campo"><label for="rObs">Comentario o sugerencia <span class="hint" id="rObsCont">0/500</span></label><textarea id="rObs" maxlength="500" placeholder="¿Qué te gustaría que hiciera DataLab?"></textarea></div>
+        <div class="campo"><label for="rObs">Comentario o sugerencia <span class="hint" id="rObsCont">0/500</span></label><textarea id="rObs" maxlength="500" placeholder="¿Qué mejorarías?"></textarea></div>
         <input class="trampa" id="rWeb" tabindex="-1" autocomplete="off" aria-hidden="true">
         <p><button class="btn" type="submit">Enviar</button></p>
         <div class="msg oculto" id="resRegistro" aria-live="polite"></div>
@@ -283,7 +192,7 @@
     </section>
   </main>
 
-  <footer class="pie">DataLab · Herramienta educativa de análisis de datos. Los archivos se procesan localmente en tu navegador.</footer>
+  <footer class="pie">DataLab · Los archivos se procesan localmente en tu navegador; su contenido no se sube a ningún servidor.</footer>
 
   <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 

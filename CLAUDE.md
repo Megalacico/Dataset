@@ -1,7 +1,7 @@
-# Proyecto: DataLab — análisis de datos para estudiantes (Cloudflare)
+# Proyecto: DataLab — herramienta de análisis de datos CSV (Cloudflare)
 
 Proyecto universitario (UPC). Nació de una demo en Gradio del profesor, pero ahora tiene identidad propia
-("DataLab"): herramienta educativa para estudiantes y guía para docentes. No debe parecerse visualmente a esa demo.
+("DataLab"). Debe ser una herramienta directa (sin contenido didáctico, guías ni glosarios) y no parecerse visualmente a esa demo.
 
 ## Objetivo
 App web pública (sin login para usuarios) + panel de administrador oculto en `/admin`.
@@ -14,9 +14,9 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - Secretos: `ADMIN_PASSWORD`, `SESSION_SECRET` (nunca en el código).
 
 ## Estructura
-- `public/index.html`, `app.js`, `style.css`: app pública con vistas (Inicio, Datos, Limpieza, Estadística, Gráficos, Herramientas, Guía, Sugerencias); navegación por `#hash`.
+- `public/index.html`, `app.js`, `style.css`: app pública con vistas (Datos, Limpieza, Estadística, Gráficos, Herramientas, Sugerencias); abre en Datos; navegación por `#hash`.
 - `public/admin.html`: panel admin (login, ver/buscar/eliminar registros, exportar CSV, métricas). `noindex`, sin enlaces desde la app.
-- `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/curso y comentario), `analisis.js` (POST público, solo metadatos).
+- `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/área y comentario), `analisis.js` (POST público, solo metadatos).
 - `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.
 - `functions/_lib/auth.js`: HMAC, cookie HttpOnly/Secure/SameSite=Strict, 8 h.
 - `schema.sql`: tablas `registros`, `analisis` e `intentos_login` (idempotente, `IF NOT EXISTS`).

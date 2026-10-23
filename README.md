@@ -1,6 +1,6 @@
-# DataLab — análisis de datos para estudiantes (Cloudflare Pages + Workers + D1)
+# DataLab — herramienta de análisis de datos CSV (Cloudflare Pages + Workers + D1)
 
-Herramienta educativa pública para estudiantes y guía para docentes, con un panel de administrador oculto en `/admin`.
+Herramienta web pública para cargar, limpiar, analizar y graficar CSV, con un panel de administrador oculto en `/admin`.
 
 En producción: https://bigdata-app.pages.dev
 
@@ -10,7 +10,6 @@ En producción: https://bigdata-app.pages.dev
 - **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos, perfil de todas las columnas (tipo, únicos, moda) y matriz de correlación.
 - **Gráficos**: histograma, barras, pastel, líneas y dispersión con recta de tendencia y R² (Chart.js), descarga en PNG.
 - **Herramientas**: estadística rápida de una lista de números y calculadora.
-- **Guía**: recorrido para estudiantes y actividades sugeridas para docentes; glosario de conceptos en Inicio.
 - **Sugerencias**: formulario guardado en D1 (con campo trampa anti-bots).
 - **Borrar datos**: quita el dataset cargado del navegador. Tema claro/oscuro.
 - **/admin** (no enlazado, `noindex`): login con contraseña, ver/buscar/eliminar registros, exportar CSV y métricas de uso.

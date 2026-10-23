@@ -8,12 +8,12 @@ const estado = {
 };
 
 /* ---------- Navegación ---------- */
-const vistas = ["inicio", "datos", "limpieza", "stats", "graficos", "herramientas", "guia", "sugerencias"];
+const vistas = ["datos", "limpieza", "stats", "graficos", "herramientas", "sugerencias"];
 function ir(v) {
-  if (!vistas.includes(v)) v = "inicio";
+  if (!vistas.includes(v)) v = "datos";
   vistas.forEach((x) => $("view-" + x).classList.toggle("oculto", x !== v));
   document.querySelectorAll(".nav[data-view]").forEach((b) => b.classList.toggle("activo", b.dataset.view === v));
-  if (location.hash !== "#" + v) history.replaceState(null, "", v === "inicio" ? location.pathname : "#" + v);
+  if (location.hash !== "#" + v) history.replaceState(null, "", v === "datos" ? location.pathname : "#" + v);
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".nav[data-view]").forEach((b) => b.addEventListener("click", () => ir(b.dataset.view)));
@@ -28,7 +28,7 @@ $("btnBorrar").addEventListener("click", () => {
   if (!confirm("¿Quitar los datos cargados de esta página? Los cambios no exportados se perderán.")) return;
   limpiar();
   aviso("Se borraron los datos de este navegador.");
-  ir("inicio");
+  ir("datos");
 });
 
 /* ---------- Tema claro/oscuro ---------- */
@@ -153,7 +153,6 @@ function elegir(f) {
   $("dropTexto").textContent = `📄 ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
   $("btnProcesar").disabled = false;
 }
-$("btnEjemploInicio").addEventListener("click", () => { ir("datos"); $("btnEjemplo").click(); });
 $("btnEjemplo").addEventListener("click", async () => {
   try {
     const r = await fetch("/sample.csv");
@@ -659,5 +658,5 @@ $("formRegistro").addEventListener("submit", async (ev) => {
 
 actualizarOpLimpieza();
 renderTodo();
-ir(location.hash.slice(1) || "inicio");
+ir(location.hash.slice(1) || "datos");
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));

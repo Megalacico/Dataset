@@ -75,24 +75,6 @@ textarea { min-height: 90px; resize: vertical; }
 .hint { color: var(--suave); font-size: .86rem; }
 .oculto { display: none !important; }
 
-/* ---------- Inicio ---------- */
-.hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 28px; align-items: center; padding: 34px; background: linear-gradient(135deg, var(--acento-suave), var(--panel) 70%); }
-.hero h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
-.hero p { color: var(--suave); font-size: 1.04rem; max-width: 560px; }
-.hero .acciones { margin-top: 18px; }
-.hero-figura { width: 100%; height: auto; }
-.privacidad { display: inline-flex; gap: 8px; align-items: center; margin-top: 16px; font-size: .86rem; color: var(--suave); }
-.pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
-.paso { margin: 0; }
-.paso .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--acento-suave); color: var(--acento); font-weight: 700; margin-bottom: 8px; }
-.paso p { margin: 0; color: var(--suave); font-size: .92rem; }
-.glosario details { border-top: 1px solid var(--borde); padding: 10px 0; }
-.glosario details:first-of-type { border-top: 0; }
-.glosario summary { cursor: pointer; font-weight: 600; }
-.glosario details p { margin: 8px 0 0; color: var(--suave); }
-.ayuda { margin-top: 12px; font-size: .88rem; color: var(--suave); }
-.ayuda summary { cursor: pointer; color: var(--acento); font-weight: 600; }
-
 /* ---------- Carga ---------- */
 .drop { display: block; border: 2px dashed var(--borde); border-radius: 14px; padding: 34px 20px; text-align: center; color: var(--suave); cursor: pointer; transition: .15s; background: var(--panel2); }
 .drop.over, .drop:hover { border-color: var(--acento); color: var(--texto); }
@@ -132,9 +114,7 @@ td.vacio { color: var(--warn); }
 .login { max-width: 400px; margin: 80px auto; }
 
 @media (max-width: 860px) {
-  .hero { grid-template-columns: 1fr; padding: 24px; }
-  .hero-figura { display: none; }
-  .pasos, .columnas-2 { grid-template-columns: 1fr; }
+  .columnas-2 { grid-template-columns: 1fr; }
   .content { padding: 20px 16px 50px; }
   .cabecera-fila { padding: 10px 16px; }
   .dataset-info { order: 3; width: 100%; justify-content: space-between; }
