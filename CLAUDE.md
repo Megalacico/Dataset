@@ -14,7 +14,8 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - Secretos: `ADMIN_PASSWORD`, `SESSION_SECRET` (nunca en el código).
 
 ## Estructura
-- `public/index.html`, `app.js`, `style.css`: app pública con vistas (Datos, Limpieza, Estadística, Gráficos, Herramientas, Sugerencias); abre en Datos; navegación por `#hash`.
+- `public/index.html`, `app.js`, `style.css`: app pública con vistas (Datos, Limpieza, Estadística, Gráficos, Modelos, Herramientas, Sugerencias); abre en Datos; navegación por `#hash`.
+- `public/ml.js`: machine learning sin dependencias (regresión lineal por mínimos cuadrados, k-means++ con datos estandarizados, árbol de decisión CART/Gini, división 70/30 con semilla fija). La UI de la pestaña Modelos está en `app.js`.
 - `public/admin.html`: panel admin (login, ver/buscar/eliminar registros, exportar CSV, métricas). `noindex`, sin enlaces desde la app.
 - `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/área y comentario), `analisis.js` (POST público, solo metadatos).
 - `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.

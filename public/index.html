@@ -30,6 +30,7 @@
       <button class="nav" data-view="limpieza">Limpieza</button>
       <button class="nav" data-view="stats">Estadística</button>
       <button class="nav" data-view="graficos">Gráficos</button>
+      <button class="nav" data-view="modelos">Modelos</button>
       <button class="nav" data-view="herramientas">Herramientas</button>
       <button class="nav" data-view="sugerencias">Sugerencias</button>
     </nav>
@@ -149,6 +150,38 @@
       </div>
     </section>
 
+    <!-- MODELOS -->
+    <section id="view-modelos" class="oculto">
+      <div class="titulo-vista"><h2>Modelos</h2><p>Machine learning en tu navegador</p></div>
+      <p class="hint vacio-aviso">Primero carga un archivo en <a href="#" data-ir="datos">Datos</a>.</p>
+      <div class="card">
+        <div class="row">
+          <div><label for="mTipo">Modelo</label>
+            <select id="mTipo">
+              <option value="regresion">Regresión lineal (predecir un número)</option>
+              <option value="kmeans">K-means (agrupar filas parecidas)</option>
+              <option value="arbol">Árbol de decisión (predecir una categoría)</option>
+            </select></div>
+          <div id="mObjWrap"><label for="mObj">Columna objetivo</label><select id="mObj"></select></div>
+          <div id="mKWrap" class="oculto"><label for="mK">Número de grupos (k)</label><input id="mK" type="number" min="2" max="10" value="3"></div>
+          <div id="mProfWrap" class="oculto"><label for="mProf">Profundidad máxima</label>
+            <select id="mProf"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
+        </div>
+        <label style="margin-top:14px">Variables de entrada (numéricas)</label>
+        <div class="checks" id="mVars"></div>
+        <div class="acciones" style="margin-top:14px">
+          <button class="btn req-datos" id="btnEntrenar" disabled>Entrenar</button>
+          <button class="btn sec oculto" id="btnAddGrupo">Añadir columna «grupo» al dataset</button>
+        </div>
+        <div class="msg err oculto" id="mMsg"></div>
+      </div>
+      <div id="mRes" class="oculto">
+        <div class="kpis" id="mKpis"></div>
+        <div class="card" id="mDetalle"></div>
+        <div class="card" id="mGrafWrap"><h3 id="mGrafTit"></h3><div class="chart-box"><canvas id="mCanvas" role="img" aria-label="Gráfico del modelo"></canvas></div></div>
+      </div>
+    </section>
+
     <!-- HERRAMIENTAS -->
     <section id="view-herramientas" class="oculto">
       <div class="titulo-vista"><h2>Herramientas</h2></div>
@@ -197,6 +230,7 @@
   <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/ml.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

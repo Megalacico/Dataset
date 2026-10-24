@@ -108,6 +108,13 @@ td.vacio { color: var(--warn); }
 .columnas-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .columnas-2 > .card { margin-bottom: 0; }
 .campo { margin-top: 12px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 999px; background: var(--panel2); color: var(--texto); font-weight: 500; cursor: pointer; }
+.checks input { width: auto; margin: 0; accent-color: var(--acento); }
+.checks label:has(input:checked) { border-color: var(--acento); background: var(--acento-suave); }
+pre.reglas { background: var(--panel2); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; margin: 0; white-space: pre-wrap; font: 13px/1.6 ui-monospace, Consolas, Menlo, monospace; max-height: 320px; overflow: auto; }
+.ecuacion { font: 15px/1.6 ui-monospace, Consolas, Menlo, monospace; background: var(--panel2); border-radius: 10px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; }
+td.acierto { background: color-mix(in srgb, var(--acento) 22%, transparent); font-weight: 600; }
 .trampa { position: absolute; left: -9999px; }
 .toast { position: fixed; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-left: 4px solid var(--acento); border-radius: 10px; padding: 10px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); z-index: 10; }
 .pie { max-width: 1180px; margin: 0 auto; padding: 0 20px 30px; color: var(--suave); font-size: .82rem; }
