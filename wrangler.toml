@@ -5,4 +5,4 @@ compatibility_date = "2024-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "bigdata-db"
-database_id = "PEGA_AQUI_EL_ID_DE_TU_BASE_D1"
+database_id = "4b71a960-550c-49d3-bc59-64322aabdf6f"

@@ -9,3 +9,6 @@ id,nombre,edad,altura_cm,peso_kg,carrera,nota_final
 8,Diego,22,182,85,Sistemas,11.5
 9,Valeria,19,167,60,Computación,16
 10,Andrés,25,176,74,Industrial,14.5
+11,Paula,21,,59,Sistemas,15.5
+12,Renato,22,174,140,Industrial,
+12,Renato,22,174,140,Industrial,

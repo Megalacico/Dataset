@@ -13,11 +13,15 @@ export async function onRequestPost({ request, env }) {
   const observacion = String(body.observacion || "").trim();
 
   if (nombre.length < 2 || nombre.length > 100) return json({ ok: false, error: "El nombre debe tener entre 2 y 100 caracteres." }, 400);
-  if (grado.length < 2 || grado.length > 80) return json({ ok: false, error: "El grado/cargo debe tener entre 2 y 80 caracteres." }, 400);
-  if (observacion.length > 500) return json({ ok: false, error: "La observación no puede superar 500 caracteres." }, 400);
+  if (grado.length < 2 || grado.length > 80) return json({ ok: false, error: "La carrera o curso debe tener entre 2 y 80 caracteres." }, 400);
+  if (observacion.length > 500) return json({ ok: false, error: "El comentario no puede superar 500 caracteres." }, 400);
 
-  await env.DB.prepare("INSERT INTO registros (nombre, grado, observacion) VALUES (?, ?, ?)")
-    .bind(nombre, grado, observacion).run();
+  try {
+    await env.DB.prepare("INSERT INTO registros (nombre, grado, observacion) VALUES (?, ?, ?)")
+      .bind(nombre, grado, observacion).run();
+  } catch {
+    return json({ ok: false, error: "No se pudo guardar el registro. Inténtalo más tarde." }, 500);
+  }
 
-  return json({ ok: true, mensaje: `Registro de "${nombre}" guardado correctamente.` });
+  return json({ ok: true, mensaje: `¡Gracias, ${nombre}! Recibimos tu sugerencia.` });
 }

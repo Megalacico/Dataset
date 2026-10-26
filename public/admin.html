@@ -4,11 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Administración</title>
+  <title>DataLab · Administración</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 23V15M14 23V9M20 23v-6M26 23V12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>try { const t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar"><h1>🔒 Panel de administración</h1></header>
+  <header class="cabecera">
+    <div class="cabecera-fila">
+      <div class="marca">
+        <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--acento)"/><path d="M8 23V15M14 23V9M20 23v-6M26 23V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+        <div><b>DataLab</b><span>Panel de administración</span></div>
+      </div>
+    </div>
+  </header>
 
   <!-- LOGIN -->
   <div class="login card" id="loginBox">
@@ -16,23 +25,24 @@
     <label for="pw">Contraseña de administrador</label>
     <input type="password" id="pw" autocomplete="current-password">
     <p><button class="btn" id="btnLogin">Ingresar</button></p>
-    <div class="msg err oculto" id="loginErr"></div>
+    <div class="msg err oculto" id="loginErr" aria-live="polite"></div>
   </div>
+  <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <!-- PANEL -->
   <main class="content oculto" id="panel" style="margin:auto">
     <div class="row" style="margin-bottom:16px">
       <h2>Resumen</h2>
       <button class="btn sec" id="btnRefrescar">↻ Actualizar</button>
-      <button class="btn sec" id="btnCsv">⬇ Exportar registros</button>
+      <button class="btn sec" id="btnCsv">⬇ Exportar sugerencias</button>
       <button class="btn sec" id="btnLogout">Cerrar sesión</button>
     </div>
     <div class="kpis" id="kpis"></div>
 
     <div class="card">
       <div class="row">
-        <h3>Registros guardados</h3>
-        <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, grado u observación…"></div>
+        <div><h3>Sugerencias recibidas</h3><p class="hint" id="qInfo"></p></div>
+        <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, carrera o comentario…"></div>
       </div>
       <div class="tabla-wrap" style="margin-top:12px"><table id="tabla"></table></div>
     </div>
@@ -48,6 +58,10 @@
 const $ = (id) => document.getElementById(id);
 let registros = [];
 function celda(tag, txt, cls) { const e = document.createElement(tag); e.textContent = txt ?? ""; if (cls) e.className = cls; return e; }
+// D1 guarda fechas en UTC ("2026-10-22 13:00:00"); se muestran en la hora local del navegador.
+function fecha(s) { const d = new Date(String(s).replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? s : d.toLocaleString("es-PE"); }
+let toastTimer;
+function aviso(t) { const e = $("toast"); e.textContent = t; e.classList.remove("oculto"); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.add("oculto"), 3000); }
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -58,48 +72,61 @@ function mostrarLogin() { $("loginBox").classList.remove("oculto"); $("panel").c
 
 async function cargar() {
   const [a, b] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/registros")]);
+  if (!a.ok || !b.ok) throw new Error("respuesta " + a.status + "/" + b.status);
   const res = await a.json(), reg = await b.json();
   $("loginBox").classList.add("oculto"); $("panel").classList.remove("oculto");
 
   const k = $("kpis"); k.innerHTML = "";
-  [[res.registros, "Registros"], [res.analisis, "CSV analizados"], [res.analisisHoy, "Análisis hoy"], [res.filasProcesadas, "Filas procesadas"]]
+  [[res.registros, "Sugerencias"], [res.analisis, "CSV analizados"], [res.analisisHoy, "Análisis hoy"], [res.filasProcesadas, "Filas procesadas"]]
     .forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", Number(v).toLocaleString("es-PE")), celda("span", t)); k.append(d); });
 
   registros = reg.registros; pintarRegistros();
 
   const t = $("tablaAna"); t.innerHTML = "";
-  const h = document.createElement("tr"); ["Archivo", "Filas", "Columnas", "Fecha (UTC)"].forEach((x) => h.append(celda("th", x))); t.append(h);
-  res.ultimos.forEach((u) => { const r = document.createElement("tr"); [u.archivo, u.filas, u.columnas, u.creado].forEach((x) => r.append(celda("td", x))); t.append(r); });
+  const h = document.createElement("tr"); ["Archivo", "Filas", "Columnas", "Fecha"].forEach((x) => h.append(celda("th", x))); t.append(h);
+  res.ultimos.forEach((u) => { const r = document.createElement("tr"); [u.archivo, u.filas, u.columnas, fecha(u.creado)].forEach((x) => r.append(celda("td", x))); t.append(r); });
 }
 
 function pintarRegistros() {
   const q = $("q").value.trim().toLowerCase();
   const lista = q ? registros.filter((r) => [r.nombre, r.grado, r.observacion].join(" ").toLowerCase().includes(q)) : registros;
+  $("qInfo").textContent = `Mostrando ${lista.length} de ${registros.length}.`;
   const t = $("tabla"); t.innerHTML = "";
-  const h = document.createElement("tr"); ["ID", "Nombre", "Grado/Cargo", "Observación", "Fecha (UTC)", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
+  const h = document.createElement("tr"); ["ID", "Nombre", "Carrera / curso", "Comentario", "Fecha", ""].forEach((x) => h.append(celda("th", x))); t.append(h);
   lista.forEach((r) => {
     const tr = document.createElement("tr");
-    [r.id, r.nombre, r.grado, r.observacion, r.creado].forEach((x) => tr.append(celda("td", x)));
+    [r.id, r.nombre, r.grado, r.observacion, fecha(r.creado)].forEach((x) => tr.append(celda("td", x)));
     const td = document.createElement("td"), b = celda("button", "Eliminar", "btn peligro");
     b.addEventListener("click", async () => {
-      if (!confirm(`¿Eliminar el registro de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
-      await api("/api/admin/registros?id=" + r.id, { method: "DELETE" });
-      cargar();
+      if (!confirm(`¿Eliminar la sugerencia de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
+      b.disabled = true;
+      try {
+        const d = await (await api("/api/admin/registros?id=" + r.id, { method: "DELETE" })).json();
+        aviso(d.ok ? `Registro #${r.id} eliminado.` : d.error || "No se pudo eliminar.");
+      } catch (e) { if (e.message !== "401") aviso("No se pudo eliminar el registro."); }
+      cargar().catch(() => {});
     });
     td.append(b); tr.append(td); t.append(tr);
   });
 }
 
 async function login() {
-  const err = $("loginErr"); err.classList.add("oculto");
-  const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
-  if (r.ok) { $("pw").value = ""; cargar(); }
-  else { err.textContent = (await r.json()).error || "Error"; err.classList.remove("oculto"); }
+  const err = $("loginErr"), btn = $("btnLogin");
+  if (!$("pw").value) return;
+  err.classList.add("oculto"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+    if (r.ok) { $("pw").value = ""; await cargar(); }
+    else { err.textContent = (await r.json().catch(() => ({}))).error || `Error del servidor (${r.status}).`; err.classList.remove("oculto"); }
+  } catch {
+    err.textContent = "No se pudo conectar con el servidor."; err.classList.remove("oculto");
+  }
+  btn.disabled = false;
 }
 $("btnLogin").addEventListener("click", login);
 $("pw").addEventListener("keydown", (e) => e.key === "Enter" && login());
 $("q").addEventListener("input", pintarRegistros);
-$("btnRefrescar").addEventListener("click", cargar);
+$("btnRefrescar").addEventListener("click", () => cargar().then(() => aviso("Datos actualizados.")).catch(() => {}));
 $("btnCsv").addEventListener("click", () => (location.href = "/api/admin/registros?format=csv"));
 $("btnLogout").addEventListener("click", async () => { await fetch("/api/admin/logout", { method: "POST" }); mostrarLogin(); });
 

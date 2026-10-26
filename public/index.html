@@ -3,118 +3,234 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sistema de Análisis Big Data</title>
+  <meta name="description" content="DataLab: carga, limpia, analiza y grafica archivos CSV directamente en tu navegador.">
+  <meta name="theme-color" content="#0f766e">
+  <title>DataLab · Análisis de datos CSV</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 23V15M14 23V9M20 23v-6M26 23V12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>
+    // Aplica el tema guardado antes de pintar para evitar parpadeos
+    try { const t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar"><h1>📊 Sistema de Análisis Big Data</h1></header>
-
-  <div class="layout" id="app">
-    <nav class="sidebar">
-      <div class="grupo">Análisis de datos</div>
-      <button class="nav activo" data-view="csv">📁 Cargar CSV</button>
-      <button class="nav" data-view="stats">🧮 Estadística</button>
-      <button class="nav" data-view="graficos">📈 Gráficos</button>
-      <button class="nav" data-view="calc">➗ Calculadora</button>
-      <div class="grupo">Gestión interna</div>
-      <button class="nav" data-view="registro">📝 Registro de datos</button>
-      <button class="nav salir" id="btnSalir">🚪 Salir del sistema</button>
+  <header class="cabecera">
+    <div class="cabecera-fila">
+      <a class="marca" href="#" data-ir="datos" aria-label="DataLab">
+        <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--acento)"/><path d="M8 23V15M14 23V9M20 23v-6M26 23V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+        <div><b>DataLab</b><span>Análisis de datos CSV</span></div>
+      </a>
+      <div class="dataset-info" id="dsBox"><span id="dsInfo">Sin datos cargados</span><button class="chip-btn oculto" id="btnBorrar" title="Quitar los datos de este navegador">Borrar datos ✕</button></div>
+      <button class="icono-btn" id="btnTema" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema claro u oscuro">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+    <nav class="pestanas" aria-label="Secciones">
+      <button class="nav activo" data-view="datos">Datos</button>
+      <button class="nav" data-view="limpieza">Limpieza</button>
+      <button class="nav" data-view="stats">Estadística</button>
+      <button class="nav" data-view="graficos">Gráficos</button>
+      <button class="nav" data-view="modelos">Modelos</button>
+      <button class="nav" data-view="herramientas">Herramientas</button>
+      <button class="nav" data-view="sugerencias">Sugerencias</button>
     </nav>
+  </header>
 
-    <main class="content">
-      <!-- CARGAR CSV -->
-      <section id="view-csv">
-        <h2>📁 Análisis de archivo CSV</h2>
-        <div class="card">
-          <label class="drop" id="drop">
-            <input type="file" id="archivo" accept=".csv,.txt,text/csv">
-            <div id="dropTexto">Arrastra tu archivo CSV aquí<br>o haz clic para cargarlo</div>
-          </label>
-          <p class="hint">El archivo se procesa en tu navegador; no se sube su contenido a ningún servidor.</p>
+  <main class="content">
+    <!-- DATOS -->
+    <section id="view-datos">
+      <div class="titulo-vista"><h2>Datos</h2></div>
+      <div class="card">
+        <label class="drop" id="drop">
+          <input type="file" id="archivo" accept=".csv,.tsv,.txt,text/csv">
+          <div id="dropTexto"><b>Elige un archivo CSV</b> o arrástralo aquí</div>
+        </label>
+        <p class="hint">El archivo se procesa en tu navegador; no se sube a ningún servidor. Separadores: coma, punto y coma, tabulación o barra. Máx. 25 MB.</p>
+        <div class="acciones">
           <button class="btn" id="btnProcesar" disabled>Procesar</button>
+          <button class="btn sec" id="btnEjemplo">Usar datos de ejemplo</button>
         </div>
-        <div class="card"><h3>Resultado de validación</h3><pre class="salida" id="validacion">Aún no se ha procesado ningún archivo.</pre></div>
-        <div class="card">
-          <div class="row">
-            <div><h3>Vista previa de datos</h3></div>
-            <div><label for="buscar">Filtrar filas</label><input id="buscar" placeholder="Buscar texto…"></div>
-            <button class="btn sec" id="btnExportTabla" disabled>⬇ Exportar CSV</button>
-          </div>
-          <div class="tabla-wrap" style="margin-top:12px"><table id="tablaDatos"></table></div>
-          <p class="hint" id="infoPreview"></p>
+      </div>
+      <div class="card"><h3>Resultado de validación</h3><pre class="salida" id="validacion">Aún no se ha procesado ningún archivo.</pre></div>
+      <div class="card">
+        <div class="row">
+          <div><h3>Vista previa</h3><p class="hint" style="margin:0">Haz clic en un encabezado para ordenar.</p></div>
+          <div><label for="buscar">Filtrar filas</label><input id="buscar" type="search" placeholder="Buscar texto…"></div>
+          <button class="btn sec" id="btnExportTabla" disabled>⬇ Exportar CSV</button>
         </div>
-      </section>
+        <div class="tabla-wrap" style="margin-top:14px"><table id="tablaDatos"></table></div>
+        <div class="paginacion">
+          <button class="btn sec" id="pagAnt" disabled>‹ Anterior</button>
+          <span class="hint" id="infoPreview"></span>
+          <button class="btn sec" id="pagSig" disabled>Siguiente ›</button>
+        </div>
+      </div>
+    </section>
 
-      <!-- ESTADISTICA -->
-      <section id="view-stats" class="oculto">
-        <h2>🧮 Estadística del archivo</h2>
-        <div class="kpis" id="kpis"></div>
-        <div class="card">
-          <div class="row"><h3>Resumen por columna numérica</h3><button class="btn sec" id="btnExportStats" disabled>⬇ Exportar reporte</button></div>
-          <div class="tabla-wrap"><table id="tablaStats"></table></div>
-          <p class="hint" id="statsVacio">Carga y procesa un CSV para ver estadísticas.</p>
+    <!-- LIMPIEZA -->
+    <section id="view-limpieza" class="oculto">
+      <div class="titulo-vista"><h2>Limpieza</h2></div>
+      <p class="hint vacio-aviso">Primero carga un archivo en <a href="#" data-ir="datos">Datos</a>.</p>
+      <div class="card">
+        <h3>Operaciones rápidas</h3>
+        <div class="acciones">
+          <button class="btn sec req-datos" id="btnDup" disabled>Quitar filas duplicadas</button>
+          <button class="btn sec req-datos" id="btnVacias" disabled>Quitar filas con vacíos</button>
+          <button class="btn sec" id="btnDeshacer" disabled>↶ Deshacer</button>
         </div>
-        <div class="card"><h3>Matriz de correlación (Pearson)</h3><div class="tabla-wrap"><table id="tablaCorr"></table></div></div>
-      </section>
-
-      <!-- GRAFICOS -->
-      <section id="view-graficos" class="oculto">
-        <h2>📈 Gráficos</h2>
-        <div class="card">
-          <div class="row">
-            <div><label for="gTipo">Tipo</label>
-              <select id="gTipo"><option value="hist">Histograma</option><option value="barras">Barras (categorías)</option><option value="disp">Dispersión</option></select></div>
-            <div><label for="gX">Columna X</label><select id="gX"></select></div>
-            <div id="gYwrap" class="oculto"><label for="gY">Columna Y</label><select id="gY"></select></div>
-            <button class="btn" id="btnGraficar">Graficar</button>
-          </div>
-          <p class="hint" id="gMsg">Carga y procesa un CSV para graficar.</p>
-          <div class="chart-box"><canvas id="canvas"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Operación por columna</h3>
+        <div class="row">
+          <div><label for="lCol">Columna</label><select id="lCol"></select></div>
+          <div><label for="lOp">Operación</label>
+            <select id="lOp">
+              <option value="media">Rellenar vacíos con la media</option>
+              <option value="mediana">Rellenar vacíos con la mediana</option>
+              <option value="moda">Rellenar vacíos con la moda</option>
+              <option value="valor">Rellenar vacíos con un valor</option>
+              <option value="outliers">Quitar filas con valores atípicos (IQR)</option>
+              <option value="renombrar">Renombrar columna</option>
+              <option value="mayus">Texto a MAYÚSCULAS</option>
+              <option value="minus">Texto a minúsculas</option>
+              <option value="eliminar">Eliminar columna</option>
+            </select></div>
+          <div id="lValWrap" class="oculto"><label for="lVal" id="lValLabel">Valor</label><input id="lVal" maxlength="100"></div>
+          <button class="btn req-datos" id="btnAplicar" disabled>Aplicar</button>
         </div>
-      </section>
+        <div class="msg oculto" id="lMsg"></div>
+      </div>
+      <div class="card">
+        <h3>Valores atípicos por columna numérica</h3>
+        <p class="hint">Se considera atípico todo valor fuera de [Q1 − 1,5·IQR, Q3 + 1,5·IQR].</p>
+        <div class="tabla-wrap"><table id="tablaOutliers"></table></div>
+      </div>
+      <div class="card">
+        <h3>Historial de cambios</h3>
+        <ol class="historial" id="historial"></ol>
+      </div>
+    </section>
 
-      <!-- CALCULADORA -->
-      <section id="view-calc" class="oculto">
-        <h2>➗ Cálculo</h2>
-        <div class="card">
+    <!-- ESTADISTICA -->
+    <section id="view-stats" class="oculto">
+      <div class="titulo-vista"><h2>Estadística</h2></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card">
+        <div class="row"><h3>Resumen por columna numérica</h3><button class="btn sec" id="btnExportStats" disabled>⬇ Exportar reporte</button></div>
+        <div class="tabla-wrap" style="margin-top:12px"><table id="tablaStats"></table></div>
+        <p class="hint" id="statsVacio">Primero carga un archivo en <a href="#" data-ir="datos">Datos</a>.</p>
+      </div>
+      <div class="card"><h3>Perfil de columnas</h3><div class="tabla-wrap"><table id="tablaPerfil"></table></div></div>
+      <div class="card">
+        <h3>Matriz de correlación (Pearson)</h3>
+        <div class="tabla-wrap"><table id="tablaCorr"></table></div>
+      </div>
+    </section>
+
+    <!-- GRAFICOS -->
+    <section id="view-graficos" class="oculto">
+      <div class="titulo-vista"><h2>Gráficos</h2></div>
+      <div class="card">
+        <div class="row">
+          <div><label for="gTipo">Tipo</label>
+            <select id="gTipo">
+              <option value="hist">Histograma</option>
+              <option value="barras">Barras (categorías)</option>
+              <option value="pastel">Pastel (categorías)</option>
+              <option value="linea">Líneas</option>
+              <option value="disp">Dispersión + tendencia</option>
+            </select></div>
+          <div><label for="gX">Columna X</label><select id="gX"></select></div>
+          <div id="gYwrap" class="oculto"><label for="gY">Columna Y</label><select id="gY"></select></div>
+          <button class="btn" id="btnGraficar">Graficar</button>
+          <button class="btn sec" id="btnPng" disabled>⬇ PNG</button>
+        </div>
+        <p class="hint" id="gMsg">Primero carga un archivo en Datos.</p>
+        <div class="chart-box"><canvas id="canvas" aria-label="Gráfico generado" role="img"></canvas></div>
+      </div>
+    </section>
+
+    <!-- MODELOS -->
+    <section id="view-modelos" class="oculto">
+      <div class="titulo-vista"><h2>Modelos</h2><p>Machine learning en tu navegador</p></div>
+      <p class="hint vacio-aviso">Primero carga un archivo en <a href="#" data-ir="datos">Datos</a>.</p>
+      <div class="card">
+        <div class="row">
+          <div><label for="mTipo">Modelo</label>
+            <select id="mTipo">
+              <option value="regresion">Regresión lineal (predecir un número)</option>
+              <option value="kmeans">K-means (agrupar filas parecidas)</option>
+              <option value="arbol">Árbol de decisión (predecir una categoría)</option>
+            </select></div>
+          <div id="mObjWrap"><label for="mObj">Columna objetivo</label><select id="mObj"></select></div>
+          <div id="mKWrap" class="oculto"><label for="mK">Número de grupos (k)</label><input id="mK" type="number" min="2" max="10" value="3"></div>
+          <div id="mProfWrap" class="oculto"><label for="mProf">Profundidad máxima</label>
+            <select id="mProf"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
+        </div>
+        <label style="margin-top:14px">Variables de entrada (numéricas)</label>
+        <div class="checks" id="mVars"></div>
+        <div class="acciones" style="margin-top:14px">
+          <button class="btn req-datos" id="btnEntrenar" disabled>Entrenar</button>
+          <button class="btn sec oculto" id="btnAddGrupo">Añadir columna «grupo» al dataset</button>
+        </div>
+        <div class="msg err oculto" id="mMsg"></div>
+      </div>
+      <div id="mRes" class="oculto">
+        <div class="kpis" id="mKpis"></div>
+        <div class="card" id="mDetalle"></div>
+        <div class="card" id="mGrafWrap"><h3 id="mGrafTit"></h3><div class="chart-box"><canvas id="mCanvas" role="img" aria-label="Gráfico del modelo"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- HERRAMIENTAS -->
+    <section id="view-herramientas" class="oculto">
+      <div class="titulo-vista"><h2>Herramientas</h2></div>
+      <div class="columnas-2">
+        <form class="card" id="formQs">
+          <h3>Estadística rápida</h3>
+          <label for="qsDatos">Pega una lista de números</label>
+          <textarea id="qsDatos" placeholder="Ejemplo: 12, 15, 9, 20, 15, 18"></textarea>
+          <p class="hint">Sepáralos con comas, espacios, punto y coma o saltos de línea.</p>
+          <button class="btn" type="submit">Calcular</button>
+          <div class="tabla-wrap oculto" id="qsWrap" style="margin-top:12px"><table id="tablaQs"></table></div>
+          <div class="msg err oculto" id="qsMsg"></div>
+        </form>
+        <form class="card" id="formCalc">
+          <h3>Calculadora</h3>
           <div class="row">
             <div><label for="vA">Valor A</label><input type="number" id="vA" step="any" value="0"></div>
-            <div><label for="vB">Valor B</label><input type="number" id="vB" step="any" value="0"></div>
             <div><label for="op">Operación</label>
               <select id="op"><option value="+">Suma</option><option value="-">Resta</option><option value="*">Multiplicación</option><option value="/">División</option><option value="^">Potencia</option><option value="%">Módulo</option></select></div>
-            <button class="btn" id="btnCalc">Calcular</button>
+            <div><label for="vB">Valor B</label><input type="number" id="vB" step="any" value="0"></div>
           </div>
-          <div class="msg" id="resCalc">Resultado: —</div>
-        </div>
-      </section>
-
-      <!-- REGISTRO -->
-      <section id="view-registro" class="oculto">
-        <h2>📝 Registro de datos</h2>
-        <form class="card" id="formRegistro" autocomplete="off">
-          <div class="row">
-            <div><label for="rNombre">Nombre completo</label><input id="rNombre" required maxlength="100"></div>
-            <div><label for="rGrado">Grado / Cargo</label><input id="rGrado" required maxlength="80"></div>
-          </div>
-          <div style="margin-top:12px"><label for="rObs">Observación</label><textarea id="rObs" maxlength="500"></textarea></div>
-          <input class="trampa" id="rWeb" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <p><button class="btn" type="submit">Guardar</button></p>
-          <div class="msg oculto" id="resRegistro"></div>
+          <p><button class="btn" type="submit">Calcular</button></p>
+          <div class="msg" id="resCalc" aria-live="polite">Resultado: —</div>
         </form>
-      </section>
+      </div>
+    </section>
 
-      <!-- SALIDA -->
-      <section id="view-salir" class="oculto">
-        <div class="centro card">
-          <h2>👋 Sesión finalizada</h2>
-          <p>Se limpiaron los datos cargados en este navegador.</p>
-          <button class="btn" id="btnVolver">Volver a entrar</button>
+    <!-- SUGERENCIAS -->
+    <section id="view-sugerencias" class="oculto">
+      <div class="titulo-vista"><h2>Sugerencias</h2></div>
+      <form class="card" id="formRegistro" autocomplete="off" style="max-width:720px">
+        <div class="row">
+          <div><label for="rNombre">Nombre</label><input id="rNombre" required minlength="2" maxlength="100"></div>
+          <div><label for="rGrado">Carrera o área</label><input id="rGrado" required minlength="2" maxlength="80"></div>
         </div>
-      </section>
-    </main>
-  </div>
+        <div class="campo"><label for="rObs">Comentario o sugerencia <span class="hint" id="rObsCont">0/500</span></label><textarea id="rObs" maxlength="500" placeholder="¿Qué mejorarías?"></textarea></div>
+        <input class="trampa" id="rWeb" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p><button class="btn" type="submit">Enviar</button></p>
+        <div class="msg oculto" id="resRegistro" aria-live="polite"></div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="pie">DataLab · Los archivos se procesan localmente en tu navegador; su contenido no se sube a ningún servidor.</footer>
+
+  <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/ml.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
