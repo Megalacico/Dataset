@@ -198,3 +198,25 @@ test("k-means separa grupos evidentes", () => {
   assert.equal(m.grupos[3], m.grupos[4]);
   assert.notEqual(m.grupos[0], m.grupos[3]);
 });
+
+test("validación cruzada: particiones disjuntas que cubren todas las filas", () => {
+  const f = ml.particionesK(23, 5);
+  assert.equal(f.length, 5);
+  const todas = f.flatMap((x) => x.prueba);
+  assert.equal(todas.length, 23);
+  assert.equal(new Set(todas).size, 23);
+  f.forEach((x) => { assert.equal(x.entreno.length + x.prueba.length, 23); assert.ok(x.prueba.every((i) => !x.entreno.includes(i))); });
+  assert.deepEqual(ml.particionesK(23, 5), f); // reproducible
+  assert.throws(() => ml.particionesK(3, 5), /al menos 5/);
+});
+
+test("McNemar exacto", () => {
+  // b = 10, c = 2: p = 2·P(X ≤ 2 | n = 12, 0,5) = 2·79/4096
+  const A = [...Array(10).fill(true), ...Array(2).fill(false), true, false];
+  const B = [...Array(10).fill(false), ...Array(2).fill(true), true, false];
+  const r = ml.mcnemar(A, B);
+  assert.equal(r.b, 10); assert.equal(r.c, 2);
+  cerca(r.p, (2 * 79) / 4096, 1e-9);
+  assert.equal(ml.mcnemar([true, false], [true, false]).p, 1);
+  cerca(ml.mcnemar([true, false], [false, true]).p, 1); // b = c
+});

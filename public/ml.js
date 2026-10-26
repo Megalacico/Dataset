@@ -25,6 +25,15 @@ function dividir(n, propPrueba = 0.3, semilla = 42) {
   const nPrueba = n >= 10 ? Math.round(n * propPrueba) : 0; // con muy pocos datos se usa todo para entrenar
   return { prueba: idx.slice(0, nPrueba), entreno: idx.slice(nPrueba) };
 }
+// Validación cruzada: k particiones disjuntas; cada una es la prueba de una vuelta y el resto, el entrenamiento.
+function particionesK(n, k = 5, semilla = 42) {
+  if (n < k) throw new Error(`Se necesitan al menos ${k} filas para ${k} particiones.`);
+  const idx = barajar(n, rngSemilla(semilla));
+  return Array.from({ length: k }, (_, f) => {
+    const ini = Math.round((f * n) / k), fin = Math.round(((f + 1) * n) / k);
+    return { prueba: idx.slice(ini, fin), entreno: [...idx.slice(0, ini), ...idx.slice(fin)] };
+  });
+}
 // Resuelve A·x = b por eliminación gaussiana con pivoteo parcial.
 function resolver(A, b) {
   const n = A.length, M = A.map((f, i) => [...f, b[i]]);
@@ -419,8 +428,21 @@ function pValorPearson(r, n) {
   return betaIncompleta(gl / (gl + t2), gl / 2, 0.5);
 }
 
+// Prueba de McNemar (binomial exacta, bilateral) para dos clasificadores evaluados en las mismas filas.
+// b = filas que solo acierta A, c = filas que solo acierta B. H0: ambos tienen la misma tasa de error.
+function mcnemar(aciertosA, aciertosB) {
+  let b = 0, c = 0;
+  aciertosA.forEach((a, i) => { if (a && !aciertosB[i]) b++; else if (!a && aciertosB[i]) c++; });
+  const n = b + c;
+  if (!n) return { b, c, p: 1 };
+  const lnComb = (k) => lnGamma(n + 1) - lnGamma(k + 1) - lnGamma(n - k + 1);
+  let cola = 0;
+  for (let k = 0; k <= Math.min(b, c); k++) cola += Math.exp(lnComb(k) - n * Math.LN2);
+  return { b, c, p: Math.min(1, 2 * cola) };
+}
+
 if (typeof module !== "undefined") module.exports = {
   rngSemilla, dividir, resolver, regresionLineal, estandarizar, kmeans, gini, entropia, gananciaInformacion, mayoritaria,
   arbolDecision, reglasArbol, matrizConfusion, metricasRegresion, naiveBayes, autovaloresSimetrica, pca, codificarOneHot,
-  resumenCaja, betaIncompleta, pValorPearson,
+  resumenCaja, betaIncompleta, pValorPearson, particionesK, mcnemar,
 };
