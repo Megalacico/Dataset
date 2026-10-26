@@ -124,6 +124,11 @@
       <div class="card">
         <h3>Matriz de correlación (Pearson)</h3>
         <div class="tabla-wrap"><table id="tablaCorr"></table></div>
+        <p class="hint" style="margin-bottom:0">* p &lt; 0,05 · ** p &lt; 0,01 (prueba t bilateral, H₀: ρ = 0)</p>
+      </div>
+      <div class="card">
+        <h3>Significancia de las correlaciones</h3>
+        <div class="tabla-wrap"><table id="tablaCorrP"></table></div>
       </div>
     </section>
 
@@ -139,9 +144,11 @@
               <option value="pastel">Pastel (categorías)</option>
               <option value="linea">Líneas</option>
               <option value="disp">Dispersión + tendencia</option>
+              <option value="caja">Diagrama de caja (boxplot)</option>
             </select></div>
           <div><label for="gX">Columna X</label><select id="gX"></select></div>
           <div id="gYwrap" class="oculto"><label for="gY">Columna Y</label><select id="gY"></select></div>
+          <div id="gGrupoWrap" class="oculto"><label for="gGrupo">Agrupar por</label><select id="gGrupo"></select></div>
           <button class="btn" id="btnGraficar">Graficar</button>
           <button class="btn sec" id="btnPng" disabled>⬇ PNG</button>
         </div>
@@ -158,17 +165,31 @@
         <div class="row">
           <div><label for="mTipo">Modelo</label>
             <select id="mTipo">
-              <option value="regresion">Regresión lineal (predecir un número)</option>
-              <option value="kmeans">K-means (agrupar filas parecidas)</option>
-              <option value="arbol">Árbol de decisión (predecir una categoría)</option>
+              <optgroup label="Predecir un número">
+                <option value="regresion">Regresión lineal</option>
+              </optgroup>
+              <optgroup label="Predecir una categoría">
+                <option value="arbol">Árbol de decisión</option>
+                <option value="bayes">Naive Bayes</option>
+                <option value="comparar">Comparar clasificadores</option>
+              </optgroup>
+              <optgroup label="Sin columna objetivo">
+                <option value="kmeans">K-means (agrupar filas)</option>
+                <option value="pca">PCA (componentes principales)</option>
+              </optgroup>
             </select></div>
           <div id="mObjWrap"><label for="mObj">Columna objetivo</label><select id="mObj"></select></div>
           <div id="mKWrap" class="oculto"><label for="mK">Número de grupos (k)</label><input id="mK" type="number" min="2" max="10" value="3"></div>
           <div id="mProfWrap" class="oculto"><label for="mProf">Profundidad máxima</label>
             <select id="mProf"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
+          <div id="mCritWrap" class="oculto"><label for="mCrit">Criterio de división</label>
+            <select id="mCrit"><option value="gini">Índice de Gini</option><option value="entropia">Entropía (ganancia de información)</option></select></div>
+          <div id="mEscWrap" class="oculto"><label for="mEsc">Escala</label>
+            <select id="mEsc"><option value="1">Estandarizada (matriz de correlación)</option><option value="0">Original (matriz de covarianza)</option></select></div>
         </div>
-        <label style="margin-top:14px">Variables de entrada (numéricas)</label>
+        <label style="margin-top:14px">Variables de entrada</label>
         <div class="checks" id="mVars"></div>
+        <p class="hint" id="mVarsNota" style="margin:8px 0 0">Las columnas de texto se codifican en one-hot (una columna 0/1 por categoría).</p>
         <div class="acciones" style="margin-top:14px">
           <button class="btn req-datos" id="btnEntrenar" disabled>Entrenar</button>
           <button class="btn sec oculto" id="btnAddGrupo">Añadir columna «grupo» al dataset</button>
@@ -179,6 +200,7 @@
         <div class="kpis" id="mKpis"></div>
         <div class="card" id="mDetalle"></div>
         <div class="card" id="mGrafWrap"><h3 id="mGrafTit"></h3><div class="chart-box"><canvas id="mCanvas" role="img" aria-label="Gráfico del modelo"></canvas></div></div>
+        <div class="card oculto" id="mGraf2Wrap"><h3 id="mGraf2Tit"></h3><div class="chart-box"><canvas id="mCanvas2" role="img" aria-label="Segundo gráfico del modelo"></canvas></div></div>
       </div>
     </section>
 

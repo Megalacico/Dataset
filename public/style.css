@@ -126,3 +126,4 @@ td.acierto { background: color-mix(in srgb, var(--acento) 22%, transparent); fon
   .cabecera-fila { padding: 10px 16px; }
   .dataset-info { order: 3; width: 100%; justify-content: space-between; }
 }
+.checks .etiqueta { font-size: .72rem; font-weight: 600; color: var(--suave); background: var(--panel); border: 1px solid var(--borde); border-radius: 999px; padding: 0 6px; }

@@ -7,9 +7,13 @@ En producción: https://bigdata-app.pages.dev
 ## Funciones
 - **Cargar CSV**: validación (filas, columnas, nulos, duplicados), botón de datos de ejemplo, vista previa paginada con filtro y orden por columna, exportar.
 - **Limpieza**: quitar duplicados o filas con vacíos, rellenar vacíos (media, mediana, moda o valor), quitar valores atípicos (IQR), renombrar/eliminar columnas, mayúsculas/minúsculas, historial con deshacer.
-- **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos, perfil de todas las columnas (tipo, únicos, moda) y matriz de correlación.
-- **Gráficos**: histograma, barras, pastel, líneas y dispersión con recta de tendencia y R² (Chart.js), descarga en PNG.
-- **Modelos (machine learning en el navegador)**: regresión lineal (ecuación, R², MAE, RMSE, gráfico real vs. predicho), k-means (grupos coloreados, resumen por grupo y opción de añadir la columna `grupo`) y árbol de decisión (precisión con división 70/30, matriz de confusión y reglas).
+- **Estadística real**: media, mediana, desv. est., cuartiles, mín/máx, nulos, perfil de todas las columnas (tipo, únicos, moda), matriz de correlación con significancia (valor p de la prueba t de Pearson).
+- **Gráficos**: histograma, barras, pastel, líneas, dispersión con recta de tendencia y R², y diagrama de caja (boxplot) opcionalmente agrupado por una categoría (Chart.js), descarga en PNG.
+- **Modelos (machine learning en el navegador)**, todos con división 70/30 (semilla 42) y entradas numéricas o de texto (one-hot):
+  - Regresión lineal: ecuación, R²/MAE/RMSE sobre los datos de prueba y R² de entrenamiento.
+  - Árbol de decisión (criterio Gini o entropía) y Naive Bayes (gaussiano/Bernoulli): exactitud, precision/recall/F1 por clase, promedios macro y ponderado, matriz de confusión, reglas o parámetros por clase, entropía del objetivo y ganancia de información por variable.
+  - Comparar clasificadores: árbol Gini, árbol entropía, Naive Bayes y clase mayoritaria con las mismas filas de prueba.
+  - K-means (opción de añadir la columna `grupo`) y PCA (autovalores, varianza explicada, cargas, gráfico de sedimentación y proyección PC1/PC2).
 - **Herramientas**: estadística rápida de una lista de números y calculadora.
 - **Sugerencias**: formulario guardado en D1 (con campo trampa anti-bots).
 - **Borrar datos**: quita el dataset cargado del navegador. Tema claro/oscuro.
@@ -44,6 +48,11 @@ Quedará en `https://bigdata-app.pages.dev` (y el panel en `/admin`).
 
 > Si `bigdata-app` ya está tomado, cambia el nombre en los comandos y en `wrangler.toml`.
 > Tras agregar secretos o la base D1 en el panel de Cloudflare, vuelve a ejecutar el paso 4.
+
+## Pruebas
+```bash
+npm test     # pruebas de public/ml.js con node:test (sin dependencias)
+```
 
 ## Probar en local
 ```bash

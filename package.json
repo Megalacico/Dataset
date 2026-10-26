@@ -1,0 +1,8 @@
+{
+  "name": "datalab",
+  "private": true,
+  "description": "DataLab: análisis de datos CSV en el navegador (Cloudflare Pages + D1)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
