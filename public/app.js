@@ -264,10 +264,12 @@ function perfilGeneral() {
   const duplicadas = estado.filas.length - new Set(estado.filas.map((r) => r.join("\u0001"))).size;
   return { vacios, duplicadas };
 }
+// r de Pearson con las filas donde ambas columnas tienen número (n queda en pearson.n)
 function pearson(a, b) {
   const xs = [], ys = [];
   for (let k = 0; k < a.length; k++) if (esFinito(a[k]) && esFinito(b[k])) { xs.push(a[k]); ys.push(b[k]); }
-  const n = xs.length; if (n < 2) return NaN;
+  const n = xs.length; pearson.n = n;
+  if (n < 2) return NaN;
   const mx = xs.reduce((s, v) => s + v, 0) / n, my = ys.reduce((s, v) => s + v, 0) / n;
   let sxy = 0, sxx = 0, syy = 0;
   for (let k = 0; k < n; k++) { sxy += (xs[k] - mx) * (ys[k] - my); sxx += (xs[k] - mx) ** 2; syy += (ys[k] - my) ** 2; }
@@ -303,22 +305,36 @@ function renderStats() {
     });
   }
 
-  const c = $("tablaCorr"); c.replaceChildren();
+  const c = $("tablaCorr"), cp = $("tablaCorrP"); c.replaceChildren(); cp.replaceChildren();
   if (estado.numericas.length < 2) {
     if (hay) c.append(fila("td", ["Se necesitan al menos dos columnas numéricas."]));
     return;
   }
-  const cols = estado.numericas.map(columnaNum);
+  const cols = estado.numericas.map(columnaNum), k2 = estado.numericas.length;
+  // r, n y valor p de cada par (se calcula una vez y se usa en las dos tablas)
+  const pares = [], celdaPar = estado.numericas.map(() => Array(k2));
+  for (let a = 0; a < k2; a++) for (let b = a + 1; b < k2; b++) {
+    const r = pearson(cols[a], cols[b]), n = pearson.n, p = pValorPearson(r, n);
+    celdaPar[a][b] = celdaPar[b][a] = { r, p };
+    pares.push({ a: estado.cab[estado.numericas[a]], b: estado.cab[estado.numericas[b]], r, n, p });
+  }
+  const estrellas = (p) => (p < 0.01 ? " **" : p < 0.05 ? " *" : "");
   c.append(fila("th", ["", ...estado.numericas.map((i) => estado.cab[i])]));
   estado.numericas.forEach((i, a) => {
     const r = document.createElement("tr"); r.append(celda("th", estado.cab[i]));
     estado.numericas.forEach((_, b) => {
-      const v = a === b ? 1 : pearson(cols[a], cols[b]);
-      const td = celda("td", fmt(v), "num");
+      const v = a === b ? 1 : celdaPar[a][b].r;
+      const td = celda("td", fmt(v) + (a === b ? "" : estrellas(celdaPar[a][b].p)), "num");
       if (esFinito(v)) td.style.background = v >= 0 ? `rgba(20,184,166,${Math.abs(v) * 0.55})` : `rgba(239,68,68,${Math.abs(v) * 0.5})`;
       r.append(td);
     });
     c.append(r);
+  });
+  cp.append(fila("th", ["Variable A", "Variable B", "r", "n", "t", "Valor p", "¿Significativa? (α = 0,05)"]));
+  pares.sort((x, y) => (esFinito(x.p) ? x.p : 2) - (esFinito(y.p) ? y.p : 2)).forEach((q) => {
+    const t = q.n > 2 && Math.abs(q.r) < 1 ? q.r * Math.sqrt((q.n - 2) / (1 - q.r * q.r)) : NaN;
+    const pTxt = !esFinito(q.p) ? "—" : q.p < 1e-4 ? "< 0,0001" : fmt(q.p);
+    cp.append(fila("td", [q.a, q.b, q.r, q.n, t, pTxt, !esFinito(q.p) ? "—" : q.p < 0.05 ? "Sí" : "No"], "num"));
   });
 }
 $("btnExportStats").addEventListener("click", () => {
@@ -518,10 +534,47 @@ function prepararSelects() {
     if ([...s.options].some((o) => o.value === previo)) s.value = previo;
   };
   llenar("gX"); llenar("gY"); llenar("lCol");
+  const g = $("gGrupo"), previoG = g.value;
+  g.replaceChildren(new Option("(sin agrupar)", ""));
+  columnasCategoricas().forEach((i) => g.append(new Option(estado.cab[i], i)));
+  if ([...g.options].some((o) => o.value === previoG)) g.value = previoG;
   prepararModelos();
   $("gMsg").textContent = estado.filas.length ? "Elige tipo y columnas, luego pulsa Graficar." : "Primero carga un archivo en Datos.";
 }
-$("gTipo").addEventListener("change", () => $("gYwrap").classList.toggle("oculto", !["disp", "linea"].includes($("gTipo").value)));
+$("gTipo").addEventListener("change", () => {
+  const t = $("gTipo").value;
+  $("gYwrap").classList.toggle("oculto", !["disp", "linea"].includes(t));
+  $("gGrupoWrap").classList.toggle("oculto", t !== "caja");
+});
+// Columnas de texto con entre 2 y 20 categorías (sirven para agrupar o como entrada one-hot)
+function columnasCategoricas() {
+  return estado.cab.map((_, i) => i).filter((i) => {
+    if (estado.numericas.includes(i)) return false;
+    const u = new Set();
+    for (const r of estado.filas) if (r[i] !== "") { u.add(r[i]); if (u.size > 20) return false; }
+    return u.size >= 2;
+  });
+}
+// Dibuja mediana y bigotes sobre las cajas (barras flotantes Q1–Q3)
+const pluginCaja = {
+  id: "caja",
+  afterDatasetsDraw(chart) {
+    const cajas = chart.config.options.plugins.caja?.cajas;
+    if (!cajas) return;
+    const { ctx } = chart, y = chart.scales.y, meta = chart.getDatasetMeta(0);
+    ctx.save();
+    ctx.strokeStyle = cssVar("--texto"); ctx.lineWidth = 1.5;
+    meta.data.forEach((barra, i) => {
+      const c = cajas[i], x = barra.x, w = barra.width / 2, tapa = w / 2;
+      const linea = (x0, y0, x1, y1) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+      const py = (v) => y.getPixelForValue(v);
+      linea(x, py(c.q3), x, py(c.bigoteSup)); linea(x - tapa, py(c.bigoteSup), x + tapa, py(c.bigoteSup));
+      linea(x, py(c.q1), x, py(c.bigoteInf)); linea(x - tapa, py(c.bigoteInf), x + tapa, py(c.bigoteInf));
+      ctx.lineWidth = 2.5; linea(x - w, py(c.mediana), x + w, py(c.mediana)); ctx.lineWidth = 1.5;
+    });
+    ctx.restore();
+  },
+};
 const ejes = (x, y) => ({ scales: { x: { title: { display: true, text: x } }, y: { title: { display: true, text: y } } } });
 function conteoCategorias(x, limite) {
   const cuenta = new Map();
@@ -547,6 +600,36 @@ $("btnGraficar").addEventListener("click", () => {
     v.forEach((a) => bins[Math.min(k - 1, Math.floor((a - min) / w))]++);
     cfg = { type: "bar", data: { labels: bins.map((_, i) => `${fmt(min + i * w)} – ${fmt(min + (i + 1) * w)}`), datasets: [{ label: nx, data: bins, backgroundColor: COLORES[0] }] },
       options: ejes(nx, "Frecuencia") };
+  } else if (tipo === "caja") {
+    if (!reqNum([x], "El diagrama de caja requiere una columna numérica (Columna X).")) return;
+    const gv = $("gGrupo").value, g = gv === "" ? -1 : +gv;
+    let grupos = [[nx, estado.filas]];
+    if (g >= 0) {
+      const m = new Map();
+      estado.filas.forEach((r) => { if (r[g] !== "") { if (!m.has(r[g])) m.set(r[g], []); m.get(r[g]).push(r); } });
+      grupos = [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+      if (grupos.length > 15) { grupos = grupos.slice(0, 15); nota = "Se muestran las 15 categorías más frecuentes."; }
+    }
+    const cajas = [], etiquetas = [];
+    grupos.forEach(([nombre, filas]) => {
+      const c = resumenCaja(filas.map((r) => aNum(r[x])).filter(esFinito));
+      if (c) { cajas.push(c); etiquetas.push(`${nombre} (n=${num(c.n)})`); }
+    });
+    if (!cajas.length) { $("gMsg").textContent = "No hay valores numéricos para graficar."; return; }
+    const [ymin] = extremos(cajas.map((c) => c.min)), [, ymax] = extremos(cajas.map((c) => c.max));
+    const atip = cajas.flatMap((c, i) => c.atipicos.slice(0, 1000).map((v) => ({ x: etiquetas[i], y: v })));
+    cfg = { type: "bar", data: { labels: etiquetas, datasets: [
+      { label: "Q1 – Q3 (línea: mediana)", data: cajas.map((c) => [c.q1, c.q3]), backgroundColor: COLORES[0] + "55", borderColor: COLORES[0], borderWidth: 1.5, borderSkipped: false, barPercentage: 0.55 },
+      { type: "scatter", label: "Atípicos", data: atip, backgroundColor: COLORES[3], pointRadius: 3 }] },
+      options: { ...ejes(g >= 0 ? estado.cab[g] : "", nx),
+        plugins: { caja: { cajas }, tooltip: { callbacks: { label: (it) => {
+          if (it.datasetIndex === 1) return `Atípico: ${fmt(it.parsed.y)}`;
+          const c = cajas[it.dataIndex];
+          return [`Máx: ${fmt(c.max)}`, `Q3: ${fmt(c.q3)}`, `Mediana: ${fmt(c.mediana)}`, `Q1: ${fmt(c.q1)}`, `Mín: ${fmt(c.min)}`, `Atípicos: ${c.atipicos.length}`];
+        } } } } },
+      plugins: [pluginCaja] };
+    const margen = (ymax - ymin) * 0.05 || 1;
+    Object.assign(cfg.options.scales.y, { min: ymin - margen, max: ymax + margen });
   } else if (tipo === "barras" || tipo === "pastel") {
     const top = conteoCategorias(x, tipo === "pastel" ? 9 : 15);
     const ds = { label: `Frecuencia de ${nx}`, data: top.map((e) => e[1]) };
@@ -594,45 +677,58 @@ $("btnPng").addEventListener("click", () => {
 });
 
 /* ---------- Modelos (machine learning, ver ml.js) ---------- */
-let modeloGrafico = null, ultimosGrupos = null;
+let modeloGrafico = null, modeloGrafico2 = null, ultimosGrupos = null;
+const CLASIFICADORES = ["arbol", "bayes", "comparar"];
+const SIN_OBJETIVO = ["kmeans", "pca"];
+const pct = (v) => `${fmt(v * 100)} %`;
 function ocultarModelo() {
-  if (modeloGrafico) { modeloGrafico.destroy(); modeloGrafico = null; }
+  [modeloGrafico, modeloGrafico2].forEach((g) => g && g.destroy());
+  modeloGrafico = modeloGrafico2 = null;
   ultimosGrupos = null;
   $("mRes").classList.add("oculto");
+  $("mGraf2Wrap").classList.add("oculto");
   $("btnAddGrupo").classList.add("oculto");
   $("mMsg").classList.add("oculto");
 }
 function prepararModelos() {
   ocultarModelo();
   const tipo = $("mTipo").value, obj = $("mObj"), previo = obj.value;
+  const clasif = CLASIFICADORES.includes(tipo);
   obj.replaceChildren();
-  // Regresión: objetivo numérico. Árbol: objetivo con pocas categorías (≤ 20 valores distintos).
+  // Regresión: objetivo numérico. Clasificadores: objetivo con pocas categorías (≤ 20 valores distintos).
   const orden = estado.cab.map((_, i) => i);
-  if (tipo === "arbol") orden.sort((a, b) => estado.numericas.includes(a) - estado.numericas.includes(b)); // texto primero
+  if (clasif) orden.sort((a, b) => estado.numericas.includes(a) - estado.numericas.includes(b)); // texto primero
   orden.forEach((i) => {
     const ok = tipo === "regresion" ? estado.numericas.includes(i)
       : new Set(estado.filas.map((r) => r[i]).filter((v) => v !== "")).size <= 20;
     if (ok) obj.append(new Option(estado.cab[i], i));
   });
   if ([...obj.options].some((o) => o.value === previo)) obj.value = previo;
-  ["mObjWrap"].forEach((id) => $(id).classList.toggle("oculto", tipo === "kmeans"));
+  $("mObjWrap").classList.toggle("oculto", SIN_OBJETIVO.includes(tipo));
   $("mKWrap").classList.toggle("oculto", tipo !== "kmeans");
-  $("mProfWrap").classList.toggle("oculto", tipo !== "arbol");
+  $("mProfWrap").classList.toggle("oculto", tipo !== "arbol" && tipo !== "comparar");
+  $("mCritWrap").classList.toggle("oculto", tipo !== "arbol");
+  $("mEscWrap").classList.toggle("oculto", tipo !== "pca");
   pintarVariables();
 }
 function pintarVariables() {
   const caja = $("mVars"), marcadas = new Set([...caja.querySelectorAll("input:checked")].map((x) => +x.value));
-  const objetivo = $("mTipo").value === "kmeans" ? -1 : +$("mObj").value;
-  const candidatas = estado.numericas.filter((i) => i !== objetivo);
+  const objetivo = SIN_OBJETIVO.includes($("mTipo").value) ? -1 : +$("mObj").value;
+  const cats = columnasCategoricas().filter((i) => i !== objetivo);
+  const candidatas = [...estado.numericas.filter((i) => i !== objetivo), ...cats];
   const primeraVez = !caja.children.length || ![...marcadas].some((i) => candidatas.includes(i));
   caja.replaceChildren();
-  candidatas.forEach((i, k) => {
-    const l = document.createElement("label"), cb = document.createElement("input");
+  let nNum = 0;
+  candidatas.forEach((i) => {
+    const l = document.createElement("label"), cb = document.createElement("input"), esCat = cats.includes(i);
     cb.type = "checkbox"; cb.value = i;
-    cb.checked = primeraVez ? k < 3 : marcadas.has(i); // por defecto, las tres primeras
-    l.append(cb, estado.cab[i]); caja.append(l);
+    cb.checked = primeraVez ? !esCat && nNum++ < 3 : marcadas.has(i); // por defecto, las tres primeras numéricas
+    l.append(cb, estado.cab[i]);
+    if (esCat) { l.append(celda("span", "texto", "etiqueta")); l.title = "Se codifica en one-hot"; }
+    caja.append(l);
   });
-  if (!candidatas.length && estado.filas.length) caja.append(celda("span", "No hay columnas numéricas disponibles.", "hint"));
+  if (!candidatas.length && estado.filas.length) caja.append(celda("span", "No hay columnas disponibles.", "hint"));
+  $("mVarsNota").classList.toggle("oculto", !cats.length);
 }
 $("mTipo").addEventListener("change", prepararModelos);
 $("mObj").addEventListener("change", () => { ocultarModelo(); pintarVariables(); });
@@ -641,85 +737,206 @@ function kpisModelo(lista) {
   const k = $("mKpis"); k.replaceChildren();
   lista.forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", typeof v === "number" ? fmt(v) : v), celda("span", t)); k.append(d); });
 }
-function graficoModelo(titulo, cfg) {
+function graficoModelo(titulo, cfg, segundo = false) {
+  if (!window.Chart) return;
   coloresGrafico();
-  $("mGrafTit").textContent = titulo;
-  if (modeloGrafico) modeloGrafico.destroy();
+  $(segundo ? "mGraf2Tit" : "mGrafTit").textContent = titulo;
   cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: false }, cfg.options);
-  modeloGrafico = new Chart($("mCanvas"), cfg);
+  if (segundo) {
+    if (modeloGrafico2) modeloGrafico2.destroy();
+    $("mGraf2Wrap").classList.remove("oculto");
+    modeloGrafico2 = new Chart($("mCanvas2"), cfg);
+  } else {
+    if (modeloGrafico) modeloGrafico.destroy();
+    modeloGrafico = new Chart($("mCanvas"), cfg);
+  }
+}
+function tabla(cab, filas) {
+  const t = document.createElement("table"), w = document.createElement("div");
+  t.append(fila("th", cab));
+  filas.forEach((f) => t.append(fila("td", f, "num")));
+  w.className = "tabla-wrap"; w.append(t);
+  return w;
+}
+function seccion(det, titulo, ...nodos) {
+  const h = celda("h3", titulo);
+  if (det.children.length) h.style.marginTop = "16px";
+  det.append(h, ...nodos);
+}
+// Filas completas y matriz X. Las columnas de texto se expanden en one-hot;
+// quitarPrimera deja una categoría de referencia (necesario en regresión por la colinealidad con el intercepto).
+function matrizEntradas(vars, objetivoOk, quitarPrimera) {
+  const esNum = (i) => estado.numericas.includes(i);
+  const filas = estado.filas.filter((r) => vars.every((i) => (esNum(i) ? esFinito(aNum(r[i])) : r[i] !== "")) && objetivoOk(r));
+  const nombres = [], dummies = [], codif = [], referencias = [];
+  vars.forEach((i) => {
+    if (esNum(i)) { nombres.push(estado.cab[i]); dummies.push(null); codif.push((r) => [aNum(r[i])]); return; }
+    const oh = codificarOneHot(filas.map((r) => r[i]), { quitarPrimera });
+    if (oh.referencia !== null) referencias.push(`${estado.cab[i]} = ${oh.referencia}`);
+    oh.usadas.forEach((v) => { nombres.push(`${estado.cab[i]}=${v}`); dummies.push({ col: estado.cab[i], valor: v }); });
+    codif.push((r) => oh.codificar(r[i]));
+  });
+  return { vars, filas, X: filas.map((r) => codif.flatMap((f) => f(r))), nombres, dummies, referencias, descartadas: estado.filas.length - filas.length };
 }
 $("btnEntrenar").addEventListener("click", () => {
   ocultarModelo();
-  const tipo = $("mTipo").value, vars = [...$("mVars").querySelectorAll("input:checked")].map((x) => +x.value);
-  const obj = +$("mObj").value, nombres = vars.map((i) => estado.cab[i]);
+  const tipo = $("mTipo").value, vars = [...$("mVars").querySelectorAll("input:checked")].map((x) => +x.value), obj = +$("mObj").value;
   if (!vars.length) return errorModelo("Marca al menos una variable de entrada.");
-  if (tipo !== "kmeans" && !$("mObj").options.length) return errorModelo(tipo === "regresion" ? "No hay columnas numéricas para predecir." : "No hay columnas con pocas categorías (≤ 20) para predecir.");
-  // Solo se usan filas con todas las variables (y el objetivo) completas
-  const filas = estado.filas.filter((r) => vars.every((i) => esFinito(aNum(r[i]))) && (tipo === "kmeans" || (tipo === "regresion" ? esFinito(aNum(r[obj])) : r[obj] !== "")));
-  const X = filas.map((r) => vars.map((i) => aNum(r[i])));
+  if (!SIN_OBJETIVO.includes(tipo) && !$("mObj").options.length) return errorModelo(tipo === "regresion" ? "No hay columnas numéricas para predecir." : "No hay columnas con pocas categorías (≤ 20) para predecir.");
+  const objetivoOk = SIN_OBJETIVO.includes(tipo) ? () => true : tipo === "regresion" ? (r) => esFinito(aNum(r[obj])) : (r) => r[obj] !== "";
+  const E = matrizEntradas(vars, objetivoOk, tipo === "regresion");
+  if (!E.filas.length) return errorModelo("No quedan filas completas con esas variables.");
+  if (!E.nombres.length) return errorModelo("Las variables elegidas no aportan columnas (¿solo tienen una categoría?).");
   const det = $("mDetalle"); det.replaceChildren();
+  if (E.descartadas) det.append(celda("p", `Se descartaron ${num(E.descartadas)} fila(s) con vacíos o texto en las columnas usadas.`, "hint"));
+  if (E.referencias.length) det.append(celda("p", `Categoría de referencia (one-hot): ${E.referencias.join("; ")}.`, "hint"));
   try {
-    if (tipo === "regresion") {
-      const y = filas.map((r) => aNum(r[obj])), m = regresionLineal(X, y);
-      kpisModelo([[m.r2, "R²"], [m.mae, "Error medio absoluto"], [m.rmse, "RMSE"], [num(filas.length), "Filas usadas"]]);
-      const terminos = m.pesos.map((w, j) => `${w < 0 ? "− " : "+ "}${fmt(Math.abs(w))}·${nombres[j]}`).join(" ");
-      det.append(celda("h3", "Ecuación del modelo"), celda("div", `${estado.cab[obj]} = ${fmt(m.intercepto)} ${terminos}`, "ecuacion"));
-      const t = document.createElement("table"); t.append(fila("th", ["Variable", "Coeficiente"]));
-      t.append(fila("td", ["(intercepto)", m.intercepto], "num")); m.pesos.forEach((w, j) => t.append(fila("td", [nombres[j], w], "num")));
-      const w = document.createElement("div"); w.className = "tabla-wrap"; w.style.marginTop = "12px"; w.append(t); det.append(w);
-      const pts = y.map((v, i) => ({ x: v, y: m.pred[i] })), [a, b] = extremos([...y, ...m.pred]);
-      graficoModelo("Valores reales vs. predichos", { type: "scatter", data: { datasets: [
-        { label: "Filas", data: pts, backgroundColor: COLORES[0] },
-        { type: "line", label: "Predicción perfecta", data: [{ x: a, y: a }, { x: b, y: b }], borderColor: COLORES[2], pointRadius: 0, borderDash: [6, 4] }] },
-        options: ejes(`${estado.cab[obj]} real`, `${estado.cab[obj]} predicho`) });
-    } else if (tipo === "kmeans") {
-      const k = Math.round(+$("mK").value);
-      if (!(k >= 2 && k <= 10)) return errorModelo("k debe estar entre 2 y 10.");
-      const m = kmeans(X, k);
-      kpisModelo([[k, "Grupos"], [num(filas.length), "Filas agrupadas"], [m.inercia, "Inercia (menor = más compactos)"], [m.iteraciones, "Iteraciones"]]);
-      const t = document.createElement("table"); t.append(fila("th", ["Grupo", "Filas", ...nombres.map((n) => `Media ${n}`)]));
-      m.resumen.forEach((g, i) => t.append(fila("td", [`Grupo ${i + 1}`, g.tam, ...g.medias], "num")));
-      const w = document.createElement("div"); w.className = "tabla-wrap"; w.append(t);
-      det.append(celda("h3", "Resumen por grupo"), w);
-      // Para añadir la columna al dataset se guarda el grupo de cada fila usada
-      ultimosGrupos = new Map(filas.map((r, i) => [r, m.grupos[i] + 1]));
-      $("btnAddGrupo").classList.remove("oculto");
-      const ix = 0, iy = nombres.length > 1 ? 1 : 0;
-      graficoModelo(nombres.length > 1 ? `Grupos según ${nombres[ix]} y ${nombres[iy]}` : `Grupos según ${nombres[0]}`, { type: "scatter", data: {
-        datasets: m.resumen.map((g, gi) => ({ label: `Grupo ${gi + 1} (${g.tam})`, backgroundColor: COLORES[gi % COLORES.length],
-          data: X.map((x, i) => (m.grupos[i] === gi ? { x: x[ix], y: nombres.length > 1 ? x[iy] : 0 } : null)).filter(Boolean) })) },
-        options: ejes(nombres[ix], nombres.length > 1 ? nombres[iy] : "") });
-    } else {
-      const y = filas.map((r) => r[obj]);
-      if (new Set(y).size < 2) return errorModelo("La columna objetivo necesita al menos dos categorías distintas.");
-      const { entreno, prueba } = dividir(filas.length);
-      const m = arbolDecision(entreno.map((i) => X[i]), entreno.map((i) => y[i]), { profundidad: +$("mProf").value });
-      const evalIdx = prueba.length ? prueba : entreno;
-      const cm = matrizConfusion(evalIdx.map((i) => y[i]), evalIdx.map((i) => m.predecir(X[i])));
-      const accEnt = entreno.filter((i) => m.predecir(X[i]) === y[i]).length / entreno.length;
-      kpisModelo([[`${fmt(cm.precision * 100)} %`, prueba.length ? "Precisión (datos de prueba)" : "Precisión (sin datos de prueba)"],
-        [`${fmt(accEnt * 100)} %`, "Precisión (entrenamiento)"], [num(entreno.length), "Filas de entrenamiento"], [num(prueba.length), "Filas de prueba"]]);
-      if (!prueba.length) det.append(celda("p", "Con menos de 10 filas se entrena y evalúa con los mismos datos.", "hint"));
-      const t = document.createElement("table");
-      t.append(fila("th", ["Real \\ Predicho", ...cm.clases]));
-      cm.m.forEach((f, a) => { const tr = fila("td", [cm.clases[a], ...f], "num"); [...tr.children].slice(1).forEach((td, b) => a === b && td.classList.add("acierto")); t.append(tr); });
-      const w = document.createElement("div"); w.className = "tabla-wrap"; w.append(t);
-      det.append(celda("h3", "Matriz de confusión"), w, celda("h3", "Reglas aprendidas"));
-      det.lastChild.style.marginTop = "16px";
-      det.append(celda("pre", reglasArbol(m.raiz, nombres, fmt).join("\n"), "reglas"));
-      // Importancia simple: cuántas filas pasan por divisiones de cada variable
-      const uso = nombres.map(() => 0);
-      const rec = (n) => { if (!n.hoja) { uso[n.j] += n.n; rec(n.izq); rec(n.der); } };
-      rec(m.raiz);
-      graficoModelo("Variables más usadas por el árbol", { type: "bar", data: { labels: nombres, datasets: [{ label: "Filas evaluadas en sus divisiones", data: uso, backgroundColor: COLORES[0] }] },
-        options: { indexAxis: "y" } });
-    }
+    if (tipo === "regresion") entrenarRegresion(E, obj, det);
+    else if (tipo === "kmeans") entrenarKmeans(E, det);
+    else if (tipo === "pca") entrenarPCA(E, det);
+    else entrenarClasificador(tipo, E, obj, det);
     $("mRes").classList.remove("oculto");
     if (!window.Chart) $("mGrafWrap").classList.add("oculto");
   } catch (e) {
     errorModelo(e.message || "No se pudo entrenar el modelo.");
   }
 });
+
+function entrenarRegresion(E, obj, det) {
+  const y = E.filas.map((r) => aNum(r[obj])), X = E.X, nombres = E.nombres;
+  const { entreno, prueba } = dividir(X.length);
+  const m = regresionLineal(entreno.map((i) => X[i]), entreno.map((i) => y[i]));
+  const evalIdx = prueba.length ? prueba : entreno, suf = prueba.length ? "(prueba)" : "(sin datos de prueba)";
+  const mt = metricasRegresion(evalIdx.map((i) => y[i]), evalIdx.map((i) => m.predecir(X[i])));
+  kpisModelo([[mt.r2, `R² ${suf}`], [mt.mae, `MAE ${suf}`], [mt.rmse, `RMSE ${suf}`], [m.r2, "R² (entrenamiento)"],
+    [`${num(entreno.length)} / ${num(prueba.length)}`, "Filas entrenamiento / prueba"]]);
+  if (!prueba.length) det.append(celda("p", "Con menos de 10 filas se entrena y evalúa con los mismos datos.", "hint"));
+  const terminos = m.pesos.map((w, j) => `${w < 0 ? "− " : "+ "}${fmt(Math.abs(w))}·${nombres[j]}`).join(" ");
+  seccion(det, "Ecuación del modelo", celda("div", `${estado.cab[obj]} = ${fmt(m.intercepto)} ${terminos}`, "ecuacion"));
+  const coef = tabla(["Variable", "Coeficiente"], [["(intercepto)", m.intercepto], ...m.pesos.map((w, j) => [nombres[j], w])]);
+  coef.style.marginTop = "12px"; det.append(coef);
+  const puntos = (idx) => idx.map((i) => ({ x: y[i], y: m.predecir(X[i]) }));
+  const [a, b] = extremos([...y, ...X.map(m.predecir)]);
+  graficoModelo("Valores reales vs. predichos", { type: "scatter", data: { datasets: [
+    { label: "Entrenamiento", data: puntos(entreno), backgroundColor: COLORES[0] + "66" },
+    ...(prueba.length ? [{ label: "Prueba", data: puntos(prueba), backgroundColor: COLORES[3] }] : []),
+    { type: "line", label: "Predicción perfecta", data: [{ x: a, y: a }, { x: b, y: b }], borderColor: COLORES[2], pointRadius: 0, borderDash: [6, 4] }] },
+    options: ejes(`${estado.cab[obj]} real`, `${estado.cab[obj]} predicho`) });
+}
+
+function entrenarKmeans(E, det) {
+  const k = Math.round(+$("mK").value), X = E.X, nombres = E.nombres;
+  if (!(k >= 2 && k <= 10)) throw new Error("k debe estar entre 2 y 10.");
+  const m = kmeans(X, k);
+  kpisModelo([[k, "Grupos"], [num(X.length), "Filas agrupadas"], [m.inercia, "Inercia (menor = más compactos)"], [m.iteraciones, "Iteraciones"]]);
+  seccion(det, "Resumen por grupo", tabla(["Grupo", "Filas", ...nombres.map((n) => `Media ${n}`)], m.resumen.map((g, i) => [`Grupo ${i + 1}`, g.tam, ...g.medias])));
+  // Para añadir la columna al dataset se guarda el grupo de cada fila usada
+  ultimosGrupos = new Map(E.filas.map((r, i) => [r, m.grupos[i] + 1]));
+  $("btnAddGrupo").classList.remove("oculto");
+  const ix = 0, iy = nombres.length > 1 ? 1 : 0;
+  graficoModelo(nombres.length > 1 ? `Grupos según ${nombres[ix]} y ${nombres[iy]}` : `Grupos según ${nombres[0]}`, { type: "scatter", data: {
+    datasets: m.resumen.map((g, gi) => ({ label: `Grupo ${gi + 1} (${g.tam})`, backgroundColor: COLORES[gi % COLORES.length],
+      data: X.map((x, i) => (m.grupos[i] === gi ? { x: x[ix], y: nombres.length > 1 ? x[iy] : 0 } : null)).filter(Boolean) })) },
+    options: ejes(nombres[ix], nombres.length > 1 ? nombres[iy] : "") });
+}
+
+function entrenarPCA(E, det) {
+  const estandarizada = $("mEsc").value === "1", nombres = E.nombres;
+  const m = pca(E.X, { estandarizar: estandarizada });
+  const d = nombres.length, nc = Math.min(d, 8);
+  kpisModelo([[d, "Variables"], [pct(m.explicada[0]), "Varianza explicada por PC1"], [pct(m.acumulada[1]), "Acumulada PC1 + PC2"],
+    ...(estandarizada ? [[m.autovalores.filter((v) => v > 1).length, "Componentes con autovalor > 1"]] : []), [num(E.X.length), "Filas usadas"]]);
+  seccion(det, `Autovalores de la matriz de ${estandarizada ? "correlación" : "covarianza"}`,
+    tabla(["Componente", "Autovalor", "% varianza", "% acumulado"], m.autovalores.map((v, k) => [`PC${k + 1}`, v, pct(m.explicada[k]), pct(m.acumulada[k])])));
+  seccion(det, "Cargas (autovectores)", tabla(["Variable", ...m.componentes.slice(0, nc).map((_, k) => `PC${k + 1}`)],
+    nombres.map((n, j) => [n, ...m.componentes.slice(0, nc).map((c) => c[j])])));
+  const etq = m.explicada.map((_, k) => `PC${k + 1}`);
+  graficoModelo("Varianza explicada por componente", { type: "bar", data: { labels: etq, datasets: [
+    { label: "% varianza", data: m.explicada.map((v) => v * 100), backgroundColor: COLORES[0] },
+    { type: "line", label: "% acumulado", data: m.acumulada.map((v) => v * 100), borderColor: COLORES[2], backgroundColor: COLORES[2] }] },
+    options: { scales: { y: { min: 0, max: 100, title: { display: true, text: "%" } } } } });
+  let pts = m.puntajes.map((p) => ({ x: p[0], y: p[1] }));
+  if (pts.length > 5000) pts = pts.slice(0, 5000);
+  graficoModelo("Filas proyectadas en PC1 y PC2", { type: "scatter", data: { datasets: [{ label: `${num(pts.length)} filas`, data: pts, backgroundColor: COLORES[1] }] },
+    options: ejes(`PC1 (${pct(m.explicada[0])})`, `PC2 (${pct(m.explicada[1])})`) }, true);
+}
+
+function entrenarModeloClasif(tipo, Xe, ye, profundidad, criterio) {
+  if (tipo === "bayes") return naiveBayes(Xe, ye);
+  if (tipo === "base") { const c = mayoritaria(ye); return { predecir: () => c }; }
+  return arbolDecision(Xe, ye, { profundidad, criterio });
+}
+function evaluarClasif(modelo, X, y, entreno, prueba) {
+  const evalIdx = prueba.length ? prueba : entreno;
+  const cm = matrizConfusion(evalIdx.map((i) => y[i]), evalIdx.map((i) => modelo.predecir(X[i])));
+  return { cm, exEntreno: entreno.filter((i) => modelo.predecir(X[i]) === y[i]).length / entreno.length };
+}
+function entrenarClasificador(tipo, E, obj, det) {
+  const y = E.filas.map((r) => r[obj]);
+  if (new Set(y).size < 2) throw new Error("La columna objetivo necesita al menos dos categorías distintas.");
+  const { entreno, prueba } = dividir(y.length);
+  const Xe = entreno.map((i) => E.X[i]), ye = entreno.map((i) => y[i]);
+  const prof = +$("mProf").value, suf = prueba.length ? "(prueba)" : "(sin datos de prueba)";
+  const filasEP = [`${num(entreno.length)} / ${num(prueba.length)}`, "Filas entrenamiento / prueba"];
+  if (!prueba.length) det.append(celda("p", "Con menos de 10 filas se entrena y evalúa con los mismos datos.", "hint"));
+
+  if (tipo === "comparar") {
+    const modelos = [["Árbol (Gini)", "arbol", "gini"], ["Árbol (entropía)", "arbol", "entropia"], ["Naive Bayes", "bayes"], ["Clase mayoritaria (referencia)", "base"]]
+      .map(([etq, t, crit]) => ({ etq, ...evaluarClasif(entrenarModeloClasif(t, Xe, ye, prof, crit), E.X, y, entreno, prueba) }));
+    const mejor = modelos.slice(0, 3).reduce((a, b) => (b.cm.macro.f1 > a.cm.macro.f1 ? b : a));
+    kpisModelo([[mejor.etq, `Mejor F1 macro ${suf}`], [pct(mejor.cm.macro.f1), "F1 macro del mejor"], [pct(mejor.cm.exactitud), "Exactitud del mejor"], filasEP]);
+    seccion(det, `Comparación ${suf} · árboles con profundidad ${prof}`, tabla(["Modelo", "Exactitud", "Precision macro", "Recall macro", "F1 macro", "Exactitud (entrenamiento)"],
+      modelos.map((m) => [m.etq, pct(m.cm.exactitud), pct(m.cm.macro.precision), pct(m.cm.macro.recall), pct(m.cm.macro.f1), pct(m.exEntreno)])));
+    seccionGanancia(det, E, y, obj);
+    graficoModelo(`Comparación de modelos ${suf}`, { type: "bar", data: { labels: modelos.map((m) => m.etq), datasets: [
+      { label: "Exactitud", data: modelos.map((m) => m.cm.exactitud * 100), backgroundColor: COLORES[0] },
+      { label: "F1 macro", data: modelos.map((m) => m.cm.macro.f1 * 100), backgroundColor: COLORES[1] }] },
+      options: { scales: { y: { min: 0, max: 100, title: { display: true, text: "%" } } } } });
+    return;
+  }
+
+  const modelo = entrenarModeloClasif(tipo, Xe, ye, prof, $("mCrit").value);
+  const { cm, exEntreno } = evaluarClasif(modelo, E.X, y, entreno, prueba);
+  kpisModelo([[pct(cm.exactitud), `Exactitud ${suf}`], [pct(cm.macro.f1), `F1 macro ${suf}`], [pct(exEntreno), "Exactitud (entrenamiento)"], filasEP]);
+  const resumen = (nombre, p) => [nombre, pct(p.precision), pct(p.recall), pct(p.f1), cm.porClase.reduce((a, c) => a + c.soporte, 0)];
+  seccion(det, `Métricas por clase ${suf}`, tabla(["Clase", "Precision", "Recall", "F1", "Soporte"],
+    [...cm.porClase.map((c) => [c.clase, pct(c.precision), pct(c.recall), pct(c.f1), c.soporte]), resumen("Promedio macro", cm.macro), resumen("Promedio ponderado", cm.ponderado)]));
+  const tc = document.createElement("table");
+  tc.append(fila("th", ["Real \\ Predicho", ...cm.clases]));
+  cm.m.forEach((f, a) => { const tr = fila("td", [cm.clases[a], ...f], "num"); [...tr.children].slice(1).forEach((td, b) => a === b && td.classList.add("acierto")); tc.append(tr); });
+  const wc = document.createElement("div"); wc.className = "tabla-wrap"; wc.append(tc);
+  seccion(det, "Matriz de confusión", wc);
+  if (tipo === "arbol") {
+    seccion(det, `Reglas aprendidas (${modelo.criterio === "entropia" ? "entropía" : "Gini"})`, celda("pre", reglasArbol(modelo.raiz, E.nombres, fmt, E.dummies).join("\n"), "reglas"));
+  } else {
+    seccion(det, "Parámetros por clase", tabla(["Clase", "Filas", "P(clase)", ...E.nombres.map((n, j) => (modelo.binaria[j] ? `P(${n})` : `Media ${n}`))],
+      modelo.porClase.map((pc) => [pc.clase, pc.n, pct(pc.prior), ...E.nombres.map((_, j) => (modelo.binaria[j] ? pct(pc.probUno[j]) : pc.medias[j]))])));
+  }
+  seccionGanancia(det, E, y, obj);
+  graficoModelo(`Precision, recall y F1 por clase ${suf}`, { type: "bar", data: { labels: cm.porClase.map((c) => c.clase), datasets: [
+    { label: "Precision", data: cm.porClase.map((c) => c.precision * 100), backgroundColor: COLORES[0] },
+    { label: "Recall", data: cm.porClase.map((c) => c.recall * 100), backgroundColor: COLORES[1] },
+    { label: "F1", data: cm.porClase.map((c) => c.f1 * 100), backgroundColor: COLORES[2] }] },
+    options: { scales: { y: { min: 0, max: 100, title: { display: true, text: "%" } } } } });
+  if (tipo === "arbol") {
+    // Importancia simple: cuántas filas pasan por divisiones de cada variable
+    const uso = E.nombres.map(() => 0);
+    const rec = (n) => { if (!n.hoja) { uso[n.j] += n.n; rec(n.izq); rec(n.der); } };
+    rec(modelo.raiz);
+    graficoModelo("Variables más usadas por el árbol", { type: "bar", data: { labels: E.nombres, datasets: [{ label: "Filas evaluadas en sus divisiones", data: uso, backgroundColor: COLORES[0] }] },
+      options: { indexAxis: "y" } }, true);
+  }
+}
+// Entropía del objetivo y ganancia de información de cada variable original (antes del one-hot)
+function seccionGanancia(det, E, y, obj) {
+  const filas = E.vars.map((i) => {
+    const numerica = estado.numericas.includes(i);
+    const g = gananciaInformacion(E.filas.map((r) => (numerica ? aNum(r[i]) : r[i])), y, numerica);
+    return [estado.cab[i], numerica ? "Numérica" : "Texto", g.ganancia, numerica ? (esFinito(g.umbral) ? `≤ ${fmt(g.umbral)}` : "—") : `${g.ramas} categorías`];
+  }).sort((a, b) => b[2] - a[2]);
+  seccion(det, `Ganancia de información · entropía de «${estado.cab[obj]}» = ${fmt(entropia(y))} bits`,
+    tabla(["Variable", "Tipo", "Ganancia (bits)", "Mejor división"], filas));
+}
 $("btnAddGrupo").addEventListener("click", () => {
   if (!ultimosGrupos) return;
   let nombre = "grupo", n = 2;
