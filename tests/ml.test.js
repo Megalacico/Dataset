@@ -141,6 +141,13 @@ test("PCA reproduce el ejemplo clásico (Lindsay Smith)", () => {
   assert.throws(() => ml.pca([[1, 2], [3, 4]]), /3 filas/);
 });
 
+test("PCA proyecta filas nuevas igual que los puntajes de entrenamiento", () => {
+  const X = [[2.5, 2.4, 1], [0.5, 0.7, 3], [2.2, 2.9, 2], [1.9, 2.2, 5], [3.1, 3.0, 1], [2.3, 2.7, 4]];
+  const p = ml.pca(X);
+  X.forEach((x, i) => p.proyectar(x).forEach((v, k) => cerca(v, p.puntajes[i][k], 1e-9)));
+  assert.equal(p.proyectar(X[0], 2).length, 2);
+});
+
 test("one-hot con y sin categoría de referencia", () => {
   const oh = ml.codificarOneHot(["rojo", "azul", "verde", "azul"]);
   assert.deepEqual(oh.categorias, ["azul", "rojo", "verde"]);
