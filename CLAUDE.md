@@ -41,7 +41,7 @@ Desplegado en https://bigdata-app.pages.dev (proyecto Pages `bigdata-app`, D1 `b
 1. Seguir `README.md` para crear D1, secretos y desplegar (`wrangler pages deploy public`).
 2. Probar con `public/sample.csv` todas las vistas y el flujo `/admin`.
 3. Opcional: regla WAF de rate limiting o Cloudflare Access sobre `/admin*` (el login ya limita 5 fallos/15 min por IP).
-4. Ideas extra: predecir filas nuevas, curva sesgo-varianza, gradiente descendente, ROC/AUC, más roles, i18n.
+4. Ideas extra: gradiente descendente, ROC/AUC, más roles, i18n.
 5. Personalizar título/branding según el tema del proyecto del curso.
 
 ## Comandos

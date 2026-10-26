@@ -678,14 +678,16 @@ $("btnPng").addEventListener("click", () => {
 });
 
 /* ---------- Modelos (machine learning, ver ml.js) ---------- */
-let modeloGrafico = null, modeloGrafico2 = null, ultimosGrupos = null;
+let modeloGrafico = null, modeloGrafico2 = null, modeloGrafico3 = null, ultimosGrupos = null, ultimoClasif = null;
 const CLASIFICADORES = ["arbol", "bayes", "comparar"];
 const SIN_OBJETIVO = ["kmeans", "pca"];
 const pct = (v) => `${fmt(v * 100)} %`;
 function ocultarModelo() {
-  [modeloGrafico, modeloGrafico2].forEach((g) => g && g.destroy());
-  modeloGrafico = modeloGrafico2 = null;
-  ultimosGrupos = null;
+  [modeloGrafico, modeloGrafico2, modeloGrafico3].forEach((g) => g && g.destroy());
+  modeloGrafico = modeloGrafico2 = modeloGrafico3 = null;
+  ultimosGrupos = ultimoClasif = null;
+  $("mGraf3Wrap").classList.add("oculto");
+  $("mPred").classList.add("oculto");
   $("mRes").classList.add("oculto");
   $("mGraf2Wrap").classList.add("oculto");
   $("btnAddGrupo").classList.add("oculto");
@@ -738,19 +740,17 @@ function kpisModelo(lista) {
   const k = $("mKpis"); k.replaceChildren();
   lista.forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", typeof v === "number" ? fmt(v) : v), celda("span", t)); k.append(d); });
 }
-function graficoModelo(titulo, cfg, segundo = false) {
+// posicion: false/1 = primer gráfico, true/2 = segundo, 3 = tercero
+function graficoModelo(titulo, cfg, posicion = false) {
   if (!window.Chart) return;
   coloresGrafico();
-  $(segundo ? "mGraf2Tit" : "mGrafTit").textContent = titulo;
+  const n = posicion === true ? 2 : posicion || 1, suf = n === 1 ? "" : String(n);
+  $(`mGraf${suf}Tit`).textContent = titulo;
   cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: false }, cfg.options);
-  if (segundo) {
-    if (modeloGrafico2) modeloGrafico2.destroy();
-    $("mGraf2Wrap").classList.remove("oculto");
-    modeloGrafico2 = new Chart($("mCanvas2"), cfg);
-  } else {
-    if (modeloGrafico) modeloGrafico.destroy();
-    modeloGrafico = new Chart($("mCanvas"), cfg);
-  }
+  if (n > 1) $(`mGraf${n}Wrap`).classList.remove("oculto");
+  if (n === 1) { if (modeloGrafico) modeloGrafico.destroy(); modeloGrafico = new Chart($("mCanvas"), cfg); }
+  else if (n === 2) { if (modeloGrafico2) modeloGrafico2.destroy(); modeloGrafico2 = new Chart($("mCanvas2"), cfg); }
+  else { if (modeloGrafico3) modeloGrafico3.destroy(); modeloGrafico3 = new Chart($("mCanvas3"), cfg); }
 }
 function tabla(cab, filas) {
   const t = document.createElement("table"), w = document.createElement("div");
@@ -777,7 +777,8 @@ function matrizEntradas(vars, objetivoOk, quitarPrimera) {
     oh.usadas.forEach((v) => { nombres.push(`${estado.cab[i]}=${v}`); dummies.push({ col: estado.cab[i], valor: v }); });
     codif.push((r) => oh.codificar(r[i]));
   });
-  return { vars, filas, X: filas.map((r) => codif.flatMap((f) => f(r))), nombres, dummies, referencias, descartadas: estado.filas.length - filas.length };
+  const codificar = (r) => codif.flatMap((f) => f(r));
+  return { vars, filas, X: filas.map(codificar), codificar, nombres, dummies, referencias, descartadas: estado.filas.length - filas.length };
 }
 $("btnEntrenar").addEventListener("click", () => {
   ocultarModelo();
@@ -981,13 +982,16 @@ function entrenarClasificador(tipo, E, obj, det) {
       modelo.porClase.map((pc) => [pc.clase, pc.n, pct(pc.prior), ...E.nombres.map((_, j) => (modelo.binaria[j] ? pct(pc.probUno[j]) : pc.medias[j]))])));
   }
   const ganancias = seccionGanancia(det, E, y, obj);
+  const curva = tipo === "arbol" ? curvaSesgoVarianza(E, y, entreno, prueba, $("mCrit").value) : null;
   const peor = cm.porClase.filter((c) => c.soporte).reduce((a, b) => (b.f1 < a.f1 ? b : a), { f1: Infinity });
   seccionConclusiones(det, [
     `Exactitud de ${pct(cm.exactitud)} frente a ${pct(base.cm.exactitud)} de predecir siempre la clase mayoritaria (${difPuntos(cm.exactitud, base.cm.exactitud)}).`,
     lineaSobreajuste({ cm, exEntreno }),
     ...(Number.isFinite(peor.f1) && cm.porClase.length > 1 ? [`La clase más difícil es «${peor.clase}» (F1 ${pct(peor.f1)}).`] : []),
+    ...(curva ? [lineaCurva(curva, prof)] : []),
     ...lineasComunes(ganancias, obj, prueba.length),
   ]);
+  prepararPrediccion(tipo, modelo, E);
   graficoModelo(`Precision, recall y F1 por clase ${suf}`, { type: "bar", data: { labels: cm.porClase.map((c) => c.clase), datasets: [
     { label: "Precision", data: cm.porClase.map((c) => c.precision * 100), backgroundColor: COLORES[0] },
     { label: "Recall", data: cm.porClase.map((c) => c.recall * 100), backgroundColor: COLORES[1] },
@@ -1000,8 +1004,76 @@ function entrenarClasificador(tipo, E, obj, det) {
     rec(modelo.raiz);
     graficoModelo("Variables más usadas por el árbol", { type: "bar", data: { labels: E.nombres, datasets: [{ label: "Filas evaluadas en sus divisiones", data: uso, backgroundColor: COLORES[0] }] },
       options: { indexAxis: "y" } }, true);
+    graficoModelo(`Curva sesgo-varianza: error según la profundidad (${curva.etqVal})`, { type: "line", data: { labels: curva.profs, datasets: [
+      { label: "Error de entrenamiento", data: curva.errEnt.map((v) => v * 100), borderColor: COLORES[0], backgroundColor: COLORES[0] },
+      { label: `Error de ${curva.etqVal}`, data: curva.errVal.map((v) => v * 100), borderColor: COLORES[3], backgroundColor: COLORES[3] }] },
+      options: ejes("Profundidad máxima del árbol", "Error (%)") }, 3);
   }
 }
+// Error de entrenamiento y de validación (cruzada si hay ≥ 20 filas; si no, prueba 70/30) para profundidades 1–10
+function curvaSesgoVarianza(E, y, entreno, prueba, criterio) {
+  const profs = Array.from({ length: 10 }, (_, i) => i + 1), n = y.length;
+  const error = (ent, pru, p) => {
+    const m = arbolDecision(ent.map((i) => E.X[i]), ent.map((i) => y[i]), { profundidad: p, criterio });
+    const fallos = (idx) => idx.filter((i) => m.predecir(E.X[i]) !== y[i]).length / idx.length;
+    return [fallos(ent), fallos(pru.length ? pru : ent)];
+  };
+  const usarCV = n >= 20 && n <= 20000, folds = usarCV ? particionesK(n, 5) : [{ entreno, prueba }];
+  const errEnt = [], errVal = [];
+  profs.forEach((p) => {
+    const r = folds.map((f) => error(f.entreno, f.prueba, p));
+    errEnt.push(r.reduce((a, v) => a + v[0], 0) / r.length);
+    errVal.push(r.reduce((a, v) => a + v[1], 0) / r.length);
+  });
+  const mejor = profs[errVal.reduce((k, v, i) => (v < errVal[k] - 1e-12 ? i : k), 0)];
+  return { profs, errEnt, errVal, mejor, etqVal: usarCV ? "validación cruzada" : prueba.length ? "prueba" : "entrenamiento" };
+}
+function lineaCurva(c, prof) {
+  if (c.mejor === prof) return `En la curva sesgo-varianza, la profundidad ${prof} es la de menor error de ${c.etqVal} (${pct(c.errVal[prof - 1])}).`;
+  return `En la curva sesgo-varianza, el menor error de ${c.etqVal} se logra con profundidad ${c.mejor} (${pct(c.errVal[c.mejor - 1])}), frente a ${pct(c.errVal[prof - 1])} con ${prof}` +
+    (c.mejor < prof ? ": más profundidad solo se ajusta al ruido del entrenamiento (varianza)." : ": con menos profundidad el árbol es demasiado simple (sesgo).");
+}
+/* Predecir una fila nueva con el último árbol o Naive Bayes entrenado */
+function prepararPrediccion(tipo, modelo, E) {
+  ultimoClasif = { tipo, modelo, E };
+  const caja = $("mPredCampos");
+  caja.replaceChildren();
+  $("mPredRes").replaceChildren();
+  E.vars.forEach((i) => {
+    const d = document.createElement("div"), id = `mPredV${i}`, lab = celda("label", estado.cab[i]);
+    lab.htmlFor = id;
+    let campo;
+    if (estado.numericas.includes(i)) {
+      const vals = Float64Array.from(E.filas.map((r) => aNum(r[i]))).sort();
+      campo = document.createElement("input"); campo.type = "number"; campo.step = "any"; campo.value = String(+cuantil(vals, 0.5).toFixed(6));
+    } else {
+      campo = document.createElement("select");
+      [...new Set(E.filas.map((r) => r[i]))].sort(ordenarClases).forEach((v) => campo.append(new Option(v, v)));
+      campo.value = moda(E.filas.map((r) => r[i])).valor;
+    }
+    campo.id = id; campo.dataset.col = i;
+    d.append(lab, campo); caja.append(d);
+  });
+  $("mPredNota").textContent = `Valores iniciales: mediana (numéricas) o moda (texto) de las filas usadas. Modelo: ${tipo === "bayes" ? "Naive Bayes" : "árbol de decisión"}.`;
+  $("mPred").classList.remove("oculto");
+}
+$("btnPredecir").addEventListener("click", () => {
+  if (!ultimoClasif) return;
+  const { tipo, modelo, E } = ultimoClasif, fila = [], res = $("mPredRes");
+  res.replaceChildren();
+  for (const c of $("mPredCampos").querySelectorAll("[data-col]")) {
+    const i = +c.dataset.col;
+    if (estado.numericas.includes(i) && !esFinito(aNum(c.value))) { res.append(celda("p", `Escribe un número válido en «${estado.cab[i]}».`, "msg err")); return; }
+    fila[i] = c.value;
+  }
+  const x = E.codificar(fila);
+  res.append(celda("div", `Predicción: ${modelo.predecir(x)}`, "ecuacion"));
+  if (tipo === "bayes") {
+    const p = modelo.probabilidades(x), orden = modelo.clases.map((c, k) => [c, p[k]]).sort((a, b) => b[1] - a[1]);
+    const t = tabla(["Clase", "Probabilidad"], orden.map(([c, v]) => [c, v < 0.0001 ? "< 0,01 %" : pct(v)]));
+    t.style.marginTop = "12px"; res.append(t);
+  }
+});
 // Entropía del objetivo y ganancia de información de cada variable original (antes del one-hot)
 function seccionGanancia(det, E, y, obj) {
   const filas = E.vars.map((i) => {

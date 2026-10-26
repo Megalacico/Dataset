@@ -14,6 +14,8 @@ En producción: https://bigdata-app.pages.dev
   - Árbol de decisión (criterio Gini o entropía) y Naive Bayes (gaussiano/Bernoulli): exactitud, precision/recall/F1 por clase, promedios macro y ponderado, matriz de confusión, reglas o parámetros por clase, entropía del objetivo y ganancia de información por variable.
   - Comparar clasificadores: árbol Gini, árbol entropía y Naive Bayes, cada uno con las variables originales y con PCA como preprocesamiento (componentes que explican ≥ 90 % de la varianza, ajustado solo con entrenamiento), más la clase mayoritaria como referencia, con las mismas filas de prueba.
   - En la comparación: validación cruzada de 5 particiones (F1 macro medio ± desviación; el mejor modelo se elige con ella) y prueba de McNemar (binomial exacta) entre el mejor modelo y cada uno de los demás en las filas de prueba.
+  - Árbol: curva sesgo-varianza (error de entrenamiento y de validación cruzada para profundidades 1 a 10).
+  - Predecir una fila nueva con el último árbol o Naive Bayes (este último con la probabilidad de cada clase).
   - Exportar los resultados de cualquier modelo (KPIs, tablas y conclusiones) a CSV, o imprimirlos / guardarlos como PDF.
   - Conclusiones automáticas en clasificadores y PCA: mejora frente a la referencia, sobreajuste (entrenamiento vs. prueba), efecto de PCA, clase más difícil, variable más informativa y aviso si hay pocas filas de prueba.
   - K-means (opción de añadir la columna `grupo`) y PCA (autovalores, varianza explicada, cargas, gráfico de sedimentación y proyección PC1/PC2).
