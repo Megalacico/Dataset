@@ -129,3 +129,11 @@ td.acierto { background: color-mix(in srgb, var(--acento) 22%, transparent); fon
   .dataset-info { order: 3; width: 100%; justify-content: space-between; }
 }
 .checks .etiqueta { font-size: .72rem; font-weight: 600; color: var(--suave); background: var(--panel); border: 1px solid var(--borde); border-radius: 999px; padding: 0 6px; }
+
+/* Impresión: solo los resultados del modelo (Modelos → Imprimir / guardar PDF) */
+@media print {
+  .cabecera, footer, .no-imprimir, #view-modelos > .card, #view-modelos > .titulo-vista, #view-modelos > .vacio-aviso, .toast { display: none !important; }
+  body { background: #fff; color: #000; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .tabla-wrap { overflow: visible; max-height: none; }
+}

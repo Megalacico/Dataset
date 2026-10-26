@@ -13,6 +13,8 @@ En producción: https://bigdata-app.pages.dev
   - Regresión lineal: ecuación, R²/MAE/RMSE sobre los datos de prueba y R² de entrenamiento.
   - Árbol de decisión (criterio Gini o entropía) y Naive Bayes (gaussiano/Bernoulli): exactitud, precision/recall/F1 por clase, promedios macro y ponderado, matriz de confusión, reglas o parámetros por clase, entropía del objetivo y ganancia de información por variable.
   - Comparar clasificadores: árbol Gini, árbol entropía y Naive Bayes, cada uno con las variables originales y con PCA como preprocesamiento (componentes que explican ≥ 90 % de la varianza, ajustado solo con entrenamiento), más la clase mayoritaria como referencia, con las mismas filas de prueba.
+  - En la comparación: validación cruzada de 5 particiones (F1 macro medio ± desviación; el mejor modelo se elige con ella) y prueba de McNemar (binomial exacta) entre el mejor modelo y cada uno de los demás en las filas de prueba.
+  - Exportar los resultados de cualquier modelo (KPIs, tablas y conclusiones) a CSV, o imprimirlos / guardarlos como PDF.
   - Conclusiones automáticas en clasificadores y PCA: mejora frente a la referencia, sobreajuste (entrenamiento vs. prueba), efecto de PCA, clase más difícil, variable más informativa y aviso si hay pocas filas de prueba.
   - K-means (opción de añadir la columna `grupo`) y PCA (autovalores, varianza explicada, cargas, gráfico de sedimentación y proyección PC1/PC2).
 - **Herramientas**: estadística rápida de una lista de números y calculadora.

@@ -15,7 +15,7 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 
 ## Estructura
 - `public/index.html`, `app.js`, `style.css`: app pública con vistas (Datos, Limpieza, Estadística, Gráficos, Modelos, Herramientas, Sugerencias); abre en Datos; navegación por `#hash`.
-- `public/ml.js`: machine learning y estadística sin dependencias (regresión lineal, k-means++, árbol CART Gini/entropía, ganancia de información, Naive Bayes gaussiano/Bernoulli, PCA por Jacobi, métricas de clasificación y regresión, one-hot, resumen de boxplot, valor p de Pearson; división 70/30 con semilla fija). La UI de Modelos está en `app.js`. Pruebas en `tests/ml.test.js` (`npm test`).
+- `public/ml.js`: machine learning y estadística sin dependencias (regresión lineal, k-means++, árbol CART Gini/entropía, ganancia de información, Naive Bayes gaussiano/Bernoulli, PCA por Jacobi, métricas de clasificación y regresión, validación cruzada k-fold, prueba de McNemar, one-hot, resumen de boxplot, valor p de Pearson; división 70/30 con semilla fija). La UI de Modelos está en `app.js`. Pruebas en `tests/ml.test.js` (`npm test`).
 - `public/admin.html`: panel admin (login, ver/buscar/eliminar registros, exportar CSV, métricas). `noindex`, sin enlaces desde la app.
 - `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/área y comentario), `analisis.js` (POST público, solo metadatos).
 - `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.
@@ -41,7 +41,7 @@ Desplegado en https://bigdata-app.pages.dev (proyecto Pages `bigdata-app`, D1 `b
 1. Seguir `README.md` para crear D1, secretos y desplegar (`wrangler pages deploy public`).
 2. Probar con `public/sample.csv` todas las vistas y el flujo `/admin`.
 3. Opcional: regla WAF de rate limiting o Cloudflare Access sobre `/admin*` (el login ya limita 5 fallos/15 min por IP).
-4. Ideas extra: validación cruzada, predecir filas nuevas, exportar resultados de modelos, más roles, i18n.
+4. Ideas extra: predecir filas nuevas, curva sesgo-varianza, gradiente descendente, ROC/AUC, más roles, i18n.
 5. Personalizar título/branding según el tema del proyecto del curso.
 
 ## Comandos
