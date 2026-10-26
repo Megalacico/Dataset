@@ -154,16 +154,17 @@ function elegir(f) {
   $("dropTexto").textContent = `📄 ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
   $("btnProcesar").disabled = false;
 }
-$("btnEjemplo").addEventListener("click", async () => {
+document.querySelectorAll(".btn-dataset").forEach((b) => b.addEventListener("click", async () => {
+  const url = b.dataset.url;
   try {
-    const r = await fetch("/sample.csv");
+    const r = await fetch(url);
     if (!r.ok) throw new Error();
-    elegir(new File([await r.text()], "sample.csv", { type: "text/csv" }));
+    elegir(new File([await r.text()], url.split("/").pop(), { type: "text/csv" }));
     procesar();
   } catch {
     $("validacion").textContent = "❌ No se pudo cargar el archivo de ejemplo.";
   }
-});
+}));
 
 $("btnProcesar").addEventListener("click", procesar);
 async function procesar() {
@@ -850,6 +851,13 @@ function entrenarPCA(E, det) {
     tabla(["Componente", "Autovalor", "% varianza", "% acumulado"], m.autovalores.map((v, k) => [`PC${k + 1}`, v, pct(m.explicada[k]), pct(m.acumulada[k])])));
   seccion(det, "Cargas (autovectores)", tabla(["Variable", ...m.componentes.slice(0, nc).map((_, k) => `PC${k + 1}`)],
     nombres.map((n, j) => [n, ...m.componentes.slice(0, nc).map((c) => c[j])])));
+  const k90 = m.acumulada.findIndex((v) => v >= 0.9 - 1e-12) + 1;
+  const dominante = (c) => nombres[c.reduce((a, v, j) => (Math.abs(v) > Math.abs(c[a]) ? j : a), 0)];
+  seccionConclusiones(det, [
+    `${k90} de ${d} componentes explican al menos el 90 % de la varianza${k90 < d ? `, así que se pueden usar ${k90} dimensiones en lugar de ${d}` : ""}.`,
+    `PC1 (${pct(m.explicada[0])} de la varianza) está dominado por «${dominante(m.componentes[0])}»${d > 2 ? ` y PC2 por «${dominante(m.componentes[1])}»` : ""}.`,
+    ...(estandarizada ? [] : ["Sin estandarizar, las variables con valores más grandes dominan los componentes."]),
+  ]);
   const etq = m.explicada.map((_, k) => `PC${k + 1}`);
   graficoModelo("Varianza explicada por componente", { type: "bar", data: { labels: etq, datasets: [
     { label: "% varianza", data: m.explicada.map((v) => v * 100), backgroundColor: COLORES[0] },
@@ -880,14 +888,43 @@ function entrenarClasificador(tipo, E, obj, det) {
   const filasEP = [`${num(entreno.length)} / ${num(prueba.length)}`, "Filas entrenamiento / prueba"];
   if (!prueba.length) det.append(celda("p", "Con menos de 10 filas se entrena y evalúa con los mismos datos.", "hint"));
 
+  const base = evaluarClasif(entrenarModeloClasif("base", Xe, ye), E.X, y, entreno, prueba);
   if (tipo === "comparar") {
-    const modelos = [["Árbol (Gini)", "arbol", "gini"], ["Árbol (entropía)", "arbol", "entropia"], ["Naive Bayes", "bayes"], ["Clase mayoritaria (referencia)", "base"]]
-      .map(([etq, t, crit]) => ({ etq, ...evaluarClasif(entrenarModeloClasif(t, Xe, ye, prof, crit), E.X, y, entreno, prueba) }));
-    const mejor = modelos.slice(0, 3).reduce((a, b) => (b.cm.macro.f1 > a.cm.macro.f1 ? b : a));
+    const tipos = [["Árbol (Gini)", "arbol", "gini"], ["Árbol (entropía)", "arbol", "entropia"], ["Naive Bayes", "bayes"]];
+    const evaluar = (X, sufijo, Xtr) => tipos.map(([etq, t, crit]) => ({ etq: etq + sufijo, pca: !!sufijo, ...evaluarClasif(entrenarModeloClasif(t, Xtr, ye, prof, crit), X, y, entreno, prueba) }));
+    const modelos = evaluar(E.X, "", Xe);
+    // PCA como preprocesamiento: se ajusta solo con las filas de entrenamiento (estandarizado) y se
+    // conservan los componentes que explican al menos el 90 % de la varianza.
+    let infoPCA = null;
+    if (E.nombres.length >= 2 && Xe.length >= 3) {
+      const p = pca(Xe);
+      const k = Math.max(1, p.acumulada.findIndex((v) => v >= 0.9 - 1e-12) + 1);
+      if (k < E.nombres.length) {
+        const Xp = E.X.map((x) => p.proyectar(x, k));
+        modelos.push(...evaluar(Xp, ` + PCA (${k} comp.)`, entreno.map((i) => Xp[i])));
+        infoPCA = { k, d: E.nombres.length, varianza: p.acumulada[k - 1] };
+      }
+    }
+    modelos.push({ etq: "Clase mayoritaria (referencia)", base: true, ...base });
+    const reales = modelos.filter((m) => !m.base), mejorDe = (lista) => lista.reduce((a, b) => (b.cm.macro.f1 > a.cm.macro.f1 ? b : a));
+    const mejor = mejorDe(reales);
     kpisModelo([[mejor.etq, `Mejor F1 macro ${suf}`], [pct(mejor.cm.macro.f1), "F1 macro del mejor"], [pct(mejor.cm.exactitud), "Exactitud del mejor"], filasEP]);
     seccion(det, `Comparación ${suf} · árboles con profundidad ${prof}`, tabla(["Modelo", "Exactitud", "Precision macro", "Recall macro", "F1 macro", "Exactitud (entrenamiento)"],
       modelos.map((m) => [m.etq, pct(m.cm.exactitud), pct(m.cm.macro.precision), pct(m.cm.macro.recall), pct(m.cm.macro.f1), pct(m.exEntreno)])));
-    seccionGanancia(det, E, y, obj);
+    if (infoPCA) det.append(celda("p", `PCA ajustado con las filas de entrenamiento (variables estandarizadas): ${infoPCA.k} de ${infoPCA.d} componentes explican el ${pct(infoPCA.varianza)} de la varianza.`, "hint"));
+    const ganancias = seccionGanancia(det, E, y, obj);
+    const lineas = [
+      `El mejor modelo es ${mejor.etq}, con F1 macro de ${pct(mejor.cm.macro.f1)} frente a ${pct(base.cm.macro.f1)} de la clase mayoritaria (${difPuntos(mejor.cm.macro.f1, base.cm.macro.f1)}).`,
+      lineaSobreajuste(mejor),
+    ];
+    if (infoPCA) {
+      const sin = mejorDe(reales.filter((m) => !m.pca)), con = mejorDe(reales.filter((m) => m.pca));
+      lineas.push(`Reducir de ${infoPCA.d} a ${infoPCA.k} dimensiones con PCA ${efecto(con.cm.macro.f1, sin.cm.macro.f1)}: mejor F1 macro ${pct(con.cm.macro.f1)} con PCA y ${pct(sin.cm.macro.f1)} sin PCA.`);
+      const nb = reales.find((m) => m.pca && m.etq.startsWith("Naive Bayes")), nb0 = reales.find((m) => !m.pca && m.etq.startsWith("Naive Bayes"));
+      lineas.push(`En Naive Bayes, PCA ${efecto(nb.cm.macro.f1, nb0.cm.macro.f1)} (${pct(nb0.cm.macro.f1)} → ${pct(nb.cm.macro.f1)}); los componentes no están correlacionados, lo que se acerca más a la hipótesis de independencia del modelo.`);
+    }
+    lineas.push(...lineasComunes(ganancias, obj, prueba.length));
+    seccionConclusiones(det, lineas);
     graficoModelo(`Comparación de modelos ${suf}`, { type: "bar", data: { labels: modelos.map((m) => m.etq), datasets: [
       { label: "Exactitud", data: modelos.map((m) => m.cm.exactitud * 100), backgroundColor: COLORES[0] },
       { label: "F1 macro", data: modelos.map((m) => m.cm.macro.f1 * 100), backgroundColor: COLORES[1] }] },
@@ -912,7 +949,14 @@ function entrenarClasificador(tipo, E, obj, det) {
     seccion(det, "Parámetros por clase", tabla(["Clase", "Filas", "P(clase)", ...E.nombres.map((n, j) => (modelo.binaria[j] ? `P(${n})` : `Media ${n}`))],
       modelo.porClase.map((pc) => [pc.clase, pc.n, pct(pc.prior), ...E.nombres.map((_, j) => (modelo.binaria[j] ? pct(pc.probUno[j]) : pc.medias[j]))])));
   }
-  seccionGanancia(det, E, y, obj);
+  const ganancias = seccionGanancia(det, E, y, obj);
+  const peor = cm.porClase.filter((c) => c.soporte).reduce((a, b) => (b.f1 < a.f1 ? b : a), { f1: Infinity });
+  seccionConclusiones(det, [
+    `Exactitud de ${pct(cm.exactitud)} frente a ${pct(base.cm.exactitud)} de predecir siempre la clase mayoritaria (${difPuntos(cm.exactitud, base.cm.exactitud)}).`,
+    lineaSobreajuste({ cm, exEntreno }),
+    ...(Number.isFinite(peor.f1) && cm.porClase.length > 1 ? [`La clase más difícil es «${peor.clase}» (F1 ${pct(peor.f1)}).`] : []),
+    ...lineasComunes(ganancias, obj, prueba.length),
+  ]);
   graficoModelo(`Precision, recall y F1 por clase ${suf}`, { type: "bar", data: { labels: cm.porClase.map((c) => c.clase), datasets: [
     { label: "Precision", data: cm.porClase.map((c) => c.precision * 100), backgroundColor: COLORES[0] },
     { label: "Recall", data: cm.porClase.map((c) => c.recall * 100), backgroundColor: COLORES[1] },
@@ -936,6 +980,27 @@ function seccionGanancia(det, E, y, obj) {
   }).sort((a, b) => b[2] - a[2]);
   seccion(det, `Ganancia de información · entropía de «${estado.cab[obj]}» = ${fmt(entropia(y))} bits`,
     tabla(["Variable", "Tipo", "Ganancia (bits)", "Mejor división"], filas));
+  return filas;
+}
+/* Conclusiones automáticas a partir de los resultados */
+const difPuntos = (a, b) => { const d = (a - b) * 100; return Math.abs(d) < 0.05 ? "sin diferencia" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))} puntos`; };
+const efecto = (con, sin) => (Math.abs(con - sin) < 0.0005 ? "no cambia el resultado" : con > sin ? "mejora el resultado" : "empeora el resultado");
+function lineaSobreajuste({ cm, exEntreno }) {
+  const brecha = exEntreno - cm.exactitud;
+  return brecha > 0.1 ? `Posible sobreajuste: exactitud de ${pct(exEntreno)} en entrenamiento y ${pct(cm.exactitud)} en prueba.`
+    : `Sin señales de sobreajuste: exactitud de ${pct(exEntreno)} en entrenamiento y ${pct(cm.exactitud)} en prueba.`;
+}
+function lineasComunes(ganancias, obj, nPrueba) {
+  const l = [];
+  if (ganancias.length) l.push(`La variable más informativa sobre «${estado.cab[obj]}» es «${ganancias[0][0]}» (${fmt(ganancias[0][2])} bits de ganancia de información).`);
+  if (nPrueba < 30) l.push(`Solo hay ${num(nPrueba)} filas de prueba, así que las métricas pueden variar mucho con otros datos.`);
+  return l;
+}
+function seccionConclusiones(det, lineas) {
+  const ul = document.createElement("ul");
+  ul.className = "conclusiones";
+  lineas.filter(Boolean).forEach((t) => ul.append(celda("li", t)));
+  seccion(det, "Conclusiones", ul);
 }
 $("btnAddGrupo").addEventListener("click", () => {
   if (!ultimosGrupos) return;

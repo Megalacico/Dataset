@@ -349,7 +349,9 @@ function pca(X, { estandarizar = true } = {}) {
   let acum = 0;
   const explicada = eig.map((e) => e.valor / total), acumulada = explicada.map((v) => (acum += v));
   const puntajes = Z.map((z) => eig.map((e) => e.vector.reduce((s, w, j) => s + w * z[j], 0)));
-  return { autovalores: eig.map((e) => e.valor), componentes: eig.map((e) => e.vector), explicada, acumulada, puntajes, medias, desv };
+  // Proyecta filas nuevas (p. ej. de prueba) con las medias, escalas y componentes aprendidas aquí
+  const proyectar = (x, k = d) => eig.slice(0, k).map((e) => e.vector.reduce((s, w, j) => s + (w * (x[j] - medias[j])) / desv[j], 0));
+  return { autovalores: eig.map((e) => e.valor), componentes: eig.map((e) => e.vector), explicada, acumulada, puntajes, medias, desv, proyectar };
 }
 
 /* ---------- Codificación one-hot ---------- */

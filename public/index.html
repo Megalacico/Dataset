@@ -48,8 +48,10 @@
         <p class="hint">El archivo se procesa en tu navegador; no se sube a ningún servidor. Separadores: coma, punto y coma, tabulación o barra. Máx. 25 MB.</p>
         <div class="acciones">
           <button class="btn" id="btnProcesar" disabled>Procesar</button>
-          <button class="btn sec" id="btnEjemplo">Usar datos de ejemplo</button>
+          <button class="btn sec btn-dataset" data-url="/sample.csv">Usar datos de ejemplo</button>
+          <button class="btn sec btn-dataset" data-url="/datasets/vinos.csv" title="UCI Machine Learning Repository, CC BY 4.0">Vinos (dataset real, UCI)</button>
         </div>
+        <p class="hint" style="margin:10px 0 0">Vinos: 178 vinos de tres cultivares de Italia con 13 medidas químicas (Aeberhard y Forina, 1992, UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5PC7J" target="_blank" rel="noopener">doi:10.24432/C5PC7J</a>, CC BY 4.0). Objetivo: <code>cultivar</code>.</p>
       </div>
       <div class="card"><h3>Resultado de validación</h3><pre class="salida" id="validacion">Aún no se ha procesado ningún archivo.</pre></div>
       <div class="card">

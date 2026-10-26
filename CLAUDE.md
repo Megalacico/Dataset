@@ -20,6 +20,7 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - `functions/api/registro.js` (POST público; en la UI es el formulario «Sugerencias»: nombre, carrera/área y comentario), `analisis.js` (POST público, solo metadatos).
 - `functions/api/admin/*`: `login`, `logout`, `registros` (GET/DELETE/CSV), `resumen`. Todos validan cookie firmada con `esAdmin`.
 - `functions/_lib/auth.js`: HMAC, cookie HttpOnly/Secure/SameSite=Strict, 8 h.
+- `public/datasets/vinos.csv`: dataset real (UCI Wine, CC BY 4.0), documentado en `README.md`.
 - `schema.sql`: tablas `registros`, `analisis` e `intentos_login` (idempotente, `IF NOT EXISTS`).
 
 ## Decisiones de diseño
@@ -29,6 +30,9 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - Campo trampa `web` en el registro como anti-bots.
 - Celdas vacías o con texto valen `NaN` en columnas numéricas (nunca 0); una columna es numérica si ≥80 % de sus valores llenos lo son.
 - Si Chart.js no carga desde el CDN, la app sigue funcionando y solo los gráficos muestran un aviso.
+
+## Curso
+Es el TB2 de UPC 1ACC0273 (Fundamentos Estadísticos de Data Science): clasificación bayesiana, PCA y teoría de la información con preprocesamiento, evaluación y análisis crítico. La comparación de clasificadores incluye variantes con PCA y la app genera conclusiones automáticas.
 
 ## Estado
 Desplegado en https://bigdata-app.pages.dev (proyecto Pages `bigdata-app`, D1 `bigdata-db`).
