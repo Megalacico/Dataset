@@ -4,32 +4,57 @@ const POR_PAGINA = 50;
 const MAX_HISTORIAL = 20;
 const estado = {
   cab: [], filas: [], nombre: "", numericas: [], stats: [], archivo: null, grafico: null,
-  historial: [], orden: { col: -1, asc: true }, pagina: 0,
+  historial: [], orden: { col: -1, asc: true }, pagina: 0, sucio: false,
 };
 
 /* ---------- Navegación ---------- */
 const vistas = ["datos", "limpieza", "stats", "graficos", "modelos", "herramientas", "sugerencias"];
-function ir(v) {
+// guardar = true añade una entrada al historial, para que el botón Atrás vuelva a la pestaña anterior
+function ir(v, guardar = true) {
   if (!vistas.includes(v)) v = "datos";
   vistas.forEach((x) => $("view-" + x).classList.toggle("oculto", x !== v));
-  document.querySelectorAll(".nav[data-view]").forEach((b) => b.classList.toggle("activo", b.dataset.view === v));
-  if (location.hash !== "#" + v) history.replaceState(null, "", v === "datos" ? location.pathname : "#" + v);
+  document.querySelectorAll(".nav[data-view]").forEach((b) => {
+    const activa = b.dataset.view === v;
+    b.classList.toggle("activo", activa);
+    if (activa) { b.setAttribute("aria-current", "page"); b.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+    else b.removeAttribute("aria-current");
+  });
+  if (guardar && (location.hash.slice(1) || "datos") !== v) history.pushState(null, "", v === "datos" ? location.pathname : "#" + v);
   window.scrollTo({ top: 0 });
+  marcarDesborde();
 }
 document.querySelectorAll(".nav[data-view]").forEach((b) => b.addEventListener("click", () => ir(b.dataset.view)));
-// Enlaces internos (botones y <a data-ir>)
+// En pantallas angostas, un degradado indica que hay más pestañas a la derecha
+const pestanas = $("pestanas");
+function marcarDesborde() { pestanas.classList.toggle("desborde", pestanas.scrollLeft + pestanas.clientWidth < pestanas.scrollWidth - 4); }
+pestanas.addEventListener("scroll", marcarDesborde, { passive: true });
+window.addEventListener("resize", marcarDesborde);
+// Enlaces internos (botones y <a data-ir>) y botón «Subir archivo» de los estados vacíos
 document.addEventListener("click", (ev) => {
+  if (ev.target.closest(".btn-subir")) { $("archivo").click(); return; }
   const el = ev.target.closest("[data-ir]");
   if (!el) return;
   ev.preventDefault();
   ir(el.dataset.ir);
 });
-$("btnBorrar").addEventListener("click", () => {
-  if (!confirm("¿Quitar los datos cargados de esta página? Los cambios no exportados se perderán.")) return;
+// Confirmación con <dialog> (con confirm() como respaldo en navegadores sin soporte)
+function confirmar(texto, si = "Aceptar") {
+  const d = $("dialogo");
+  if (typeof d.showModal !== "function") return Promise.resolve(confirm(texto));
+  $("dialogoTexto").textContent = texto;
+  $("dialogoSi").textContent = si;
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "si"), { once: true }));
+}
+$("btnBorrar").addEventListener("click", async () => {
+  if (!(await confirmar("¿Quitar los datos cargados de esta página? Los cambios no exportados se perderán.", "Borrar datos"))) return;
   limpiar();
   aviso("Se borraron los datos de este navegador.");
   ir("datos");
 });
+// Aviso al recargar o cerrar la pestaña si hay cambios de Limpieza sin exportar
+window.addEventListener("beforeunload", (ev) => { if (estado.sucio) { ev.preventDefault(); ev.returnValue = ""; } });
 
 /* ---------- Tema claro/oscuro ---------- */
 const temaActual = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -37,9 +62,21 @@ $("btnTema").addEventListener("click", () => {
   const t = temaActual() === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem("tema", t); } catch { /* sin almacenamiento */ }
-  if (estado.grafico) $("btnGraficar").click(); // redibuja con los colores del tema
-  if (modeloGrafico && !$("mRes").classList.contains("oculto")) $("btnEntrenar").click();
+  iconoTema();
+  recolorearGraficos();
 });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (document.documentElement.dataset.theme) return;
+  iconoTema();
+  recolorearGraficos();
+});
+// El botón muestra el tema al que se cambia: luna en tema claro, sol en tema oscuro
+function iconoTema() {
+  const oscuro = temaActual() === "dark", txt = oscuro ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+  $("icoTema").setAttribute("href", oscuro ? "#i-sol" : "#i-luna");
+  $("btnTema").setAttribute("aria-label", txt);
+  $("btnTema").title = txt;
+}
 
 /* ---------- Utilidades ---------- */
 function celda(tag, texto, clase) {
@@ -59,6 +96,22 @@ function fmt(n) {
   return Math.abs(n) >= 1e9 || (Math.abs(n) < 1e-3 && n !== 0) ? n.toExponential(3) : (+n.toFixed(4)).toLocaleString("es-PE");
 }
 const num = (n) => n.toLocaleString("es-PE");
+// Un decimal para porcentajes y diferencias en puntos (los CSV de datos conservan todos los decimales)
+const dec1 = (n) => (Number.isFinite(n) ? n.toLocaleString("es-PE", { maximumFractionDigits: 1 }) : "—");
+const pct = (v) => `${dec1(v * 100)} %`;
+// Tarjeta KPI; los valores que son texto (p. ej. el nombre de un modelo) usan una fuente menor
+function kpi(valor, texto) {
+  const d = document.createElement("div"), v = typeof valor === "number" ? fmt(valor) : String(valor);
+  d.className = /[a-záéíóúñ]/i.test(v) ? "kpi texto" : "kpi";
+  d.append(celda("b", v), celda("span", texto));
+  return d;
+}
+function icono(id) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#" + id); svg.append(use);
+  return svg;
+}
 function csvCelda(v) {
   let s = String(v ?? "");
   if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s))) s = "'" + s; // evita inyección de fórmulas
@@ -75,12 +128,24 @@ function descargar(nombre, filas) {
   descargarBlob(nombre, new Blob(["﻿" + filas.map((f) => f.map(csvCelda).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
 }
 let toastTimer;
-function aviso(texto) {
+// acciones: [[texto del botón, vista], …] para ofrecer el siguiente paso
+function aviso(texto, acciones = []) {
   const t = $("toast");
-  t.textContent = texto;
+  t.replaceChildren(celda("div", texto));
+  if (acciones.length) {
+    const a = document.createElement("div");
+    a.className = "acciones";
+    acciones.forEach(([etq, vista]) => {
+      const b = celda("button", etq, "btn sec");
+      b.dataset.ir = vista;
+      b.addEventListener("click", () => t.classList.add("oculto"));
+      a.append(b);
+    });
+    t.append(a);
+  }
   t.classList.remove("oculto");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add("oculto"), 3000);
+  toastTimer = setTimeout(() => t.classList.add("oculto"), acciones.length ? 8000 : 3000);
 }
 function debounce(fn, ms) {
   let t;
@@ -95,15 +160,15 @@ function extremos(v) {
 const baseNombre = (n) => n.replace(/\.[^.]+$/, "") || "datos";
 
 function limpiar() {
-  Object.assign(estado, { cab: [], filas: [], nombre: "", numericas: [], stats: [], archivo: null, historial: [], orden: { col: -1, asc: true }, pagina: 0 });
+  Object.assign(estado, { cab: [], filas: [], nombre: "", numericas: [], stats: [], archivo: null, historial: [], orden: { col: -1, asc: true }, pagina: 0, sucio: false });
   if (estado.grafico) { estado.grafico.destroy(); estado.grafico = null; }
   $("archivo").value = "";
   $("buscar").value = "";
   const b = document.createElement("b"); b.textContent = "Elige un archivo CSV";
   $("dropTexto").replaceChildren(b, " o arrástralo aquí");
   $("btnProcesar").disabled = true;
-  $("validacion").textContent = "Aún no se ha procesado ningún archivo.";
-  $("gMsg").textContent = "Primero carga un archivo en Datos.";
+  $("validacion").replaceChildren(celda("p", "Aún no se ha procesado ningún archivo.", "hint mb-0"));
+  $("gMsg").textContent = "";
   ["gX", "gY", "lCol"].forEach((id) => $(id).replaceChildren());
   renderTodo();
 }
@@ -149,20 +214,35 @@ const drop = $("drop");
 ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, () => drop.classList.remove("over")));
 drop.addEventListener("drop", (ev) => { ev.preventDefault(); if (ev.dataTransfer.files[0]) elegir(ev.dataTransfer.files[0]); });
 $("archivo").addEventListener("change", (ev) => { if (ev.target.files[0]) elegir(ev.target.files[0]); });
+// Elegir o soltar un archivo lo procesa de inmediato
 function elegir(f) {
   estado.archivo = f;
-  $("dropTexto").textContent = `📄 ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+  $("dropTexto").replaceChildren(icono("i-archivo"), ` ${f.name} (${(f.size / 1024).toFixed(1)} KB)`);
   $("btnProcesar").disabled = false;
+  procesar();
 }
+function validacionMsg(tipo, texto) { $("validacion").replaceChildren(celda("div", texto, "msg " + tipo)); }
+// Bloque «Carga un CSV» de las vistas que necesitan datos
+function pintarVacios() {
+  document.querySelectorAll(".vacio-bloque").forEach((c) => {
+    const a = document.createElement("div");
+    a.className = "acciones";
+    const ej = celda("button", "Datos de ejemplo", "btn sec btn-dataset"), vi = celda("button", "Vinos (UCI)", "btn sec btn-dataset");
+    ej.dataset.url = "/sample.csv"; vi.dataset.url = "/datasets/vinos.csv";
+    a.append(celda("button", "Subir archivo CSV", "btn btn-subir"), ej, vi);
+    c.replaceChildren(celda("p", "Carga un archivo CSV para usar esta sección."), a);
+  });
+}
+pintarVacios();
 document.querySelectorAll(".btn-dataset").forEach((b) => b.addEventListener("click", async () => {
   const url = b.dataset.url;
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error();
     elegir(new File([await r.text()], url.split("/").pop(), { type: "text/csv" }));
-    procesar();
   } catch {
-    $("validacion").textContent = "❌ No se pudo cargar el archivo de ejemplo.";
+    validacionMsg("err", "No se pudo cargar el archivo de ejemplo.");
+    aviso("No se pudo cargar el archivo de ejemplo.");
   }
 }));
 
@@ -170,43 +250,42 @@ $("btnProcesar").addEventListener("click", procesar);
 async function procesar() {
   const f = estado.archivo;
   if (!f) return;
-  if (f.size > 25 * 1024 * 1024) { $("validacion").textContent = "❌ El archivo supera 25 MB."; return; }
+  if (f.size > 25 * 1024 * 1024) { validacionMsg("err", "El archivo supera 25 MB."); return; }
   const btn = $("btnProcesar");
   btn.disabled = true; btn.textContent = "Procesando…";
   try {
     const { sep, filas } = parseCSV(await f.text());
-    if (filas.length < 2) { $("validacion").textContent = "❌ El archivo está vacío o solo tiene encabezado."; return; }
+    if (filas.length < 2) { validacionMsg("err", "El archivo está vacío o solo tiene encabezado."); return; }
 
     const cab = nombresUnicos(filas[0].map((h, i) => h.trim() || `columna_${i + 1}`));
     const datos = filas.slice(1);
     const irregulares = datos.filter((r) => r.length !== cab.length).length;
     const norm = datos.map((r) => cab.map((_, i) => (r[i] ?? "").trim()));
 
-    Object.assign(estado, { cab, filas: norm, nombre: f.name, historial: [], orden: { col: -1, asc: true }, pagina: 0 });
+    Object.assign(estado, { cab, filas: norm, nombre: f.name, historial: [], orden: { col: -1, asc: true }, pagina: 0, sucio: false });
     $("buscar").value = "";
     calcular();
 
     const sepNombre = { ",": "coma", ";": "punto y coma", "\t": "tabulación", "|": "barra vertical" }[sep];
     const p = perfilGeneral();
-    $("validacion").textContent = [
-      `✅ Archivo válido: ${f.name}`,
-      `• Filas de datos: ${num(norm.length)}`,
-      `• Columnas: ${cab.length} (separador: ${sepNombre})`,
-      `• Columnas numéricas: ${estado.numericas.length} | categóricas: ${cab.length - estado.numericas.length}`,
-      `• Celdas vacías: ${num(p.vacios)}`,
-      `• Filas duplicadas: ${num(p.duplicadas)}`,
-      ...(irregulares ? [`⚠️ ${irregulares} fila(s) con distinto número de columnas (se rellenaron/recortaron).`] : []),
-    ].join("\n");
+    const k = document.createElement("div");
+    k.className = "kpis";
+    [[norm.length, "Filas de datos"], [cab.length, "Columnas"], [estado.numericas.length, "Numéricas"], [cab.length - estado.numericas.length, "Texto"],
+      [p.vacios, "Celdas vacías"], [p.duplicadas, "Filas duplicadas"]].forEach(([v, t]) => k.append(kpi(num(v), t)));
+    $("validacion").replaceChildren(celda("p", `Archivo válido: ${f.name} · separador: ${sepNombre}`, "hint"), k);
+    if (irregulares) $("validacion").append(celda("div", `${num(irregulares)} fila(s) tenían distinto número de columnas; se rellenaron o recortaron.`, "msg warn"));
 
     prepararSelects();
     renderTodo();
+    // Siguiente paso: desde Datos se ofrecen accesos directos; en otras vistas ya se ven los resultados
+    if (!$("view-datos").classList.contains("oculto")) aviso(`Se cargó ${f.name}.`, [["Ver estadística", "stats"], ["Graficar", "graficos"], ["Entrenar modelo", "modelos"]]);
     // Solo metadatos al servidor (nunca el contenido)
     fetch("/api/analisis", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ archivo: f.name, filas: norm.length, columnas: cab.length }) }).catch(() => {});
   } catch {
-    $("validacion").textContent = "❌ No se pudo leer el archivo. ¿Es un CSV de texto?";
+    validacionMsg("err", "No se pudo leer el archivo. ¿Es un CSV de texto?");
   } finally {
-    btn.disabled = false; btn.textContent = "Procesar";
+    btn.disabled = false; btn.textContent = "Volver a procesar";
   }
 }
 // Evita encabezados repetidos (edad, edad -> edad, edad_2)
@@ -281,11 +360,8 @@ function renderStats() {
   const p = hay ? perfilGeneral() : { vacios: 0, duplicadas: 0 };
   const k = $("kpis"); k.replaceChildren();
   if (hay) [[estado.filas.length, "Filas"], [estado.cab.length, "Columnas"], [estado.stats.length, "Numéricas"],
-    [p.vacios, "Celdas vacías"], [p.duplicadas, "Filas duplicadas"]].forEach(([v, t]) => {
-    const d = document.createElement("div"); d.className = "kpi";
-    d.append(celda("b", num(v)), celda("span", t)); k.append(d);
-  });
-  $("statsVacio").classList.toggle("oculto", estado.stats.length > 0);
+    [p.vacios, "Celdas vacías"], [p.duplicadas, "Filas duplicadas"]].forEach(([v, t]) => k.append(kpi(num(v), t)));
+  $("statsVacio").classList.toggle("oculto", !hay || estado.stats.length > 0);
   $("btnExportStats").disabled = estado.stats.length === 0;
 
   const t = $("tablaStats"); t.replaceChildren();
@@ -302,7 +378,7 @@ function renderStats() {
       const llenos = estado.filas.map((r) => r[i]).filter((v) => v !== "");
       const m = moda(llenos), vac = estado.filas.length - llenos.length;
       pf.append(fila("td", [c, estado.numericas.includes(i) ? "Numérica" : "Texto", vac,
-        `${fmt((vac / estado.filas.length) * 100)} %`, m.unicos, m.valor ?? "—", m.veces], "num"));
+        pct(vac / estado.filas.length), m.unicos, m.valor ?? "—", m.veces], "num"));
     });
   }
 
@@ -320,7 +396,7 @@ function renderStats() {
     pares.push({ a: estado.cab[estado.numericas[a]], b: estado.cab[estado.numericas[b]], r, n, p });
   }
   const estrellas = (p) => (p < 0.01 ? " **" : p < 0.05 ? " *" : "");
-  c.append(fila("th", ["", ...estado.numericas.map((i) => estado.cab[i])]));
+  c.append(fila("th", ["Variable", ...estado.numericas.map((i) => estado.cab[i])]));
   estado.numericas.forEach((i, a) => {
     const r = document.createElement("tr"); r.append(celda("th", estado.cab[i]));
     estado.numericas.forEach((_, b) => {
@@ -331,10 +407,10 @@ function renderStats() {
     });
     c.append(r);
   });
-  cp.append(fila("th", ["Variable A", "Variable B", "r", "n", "t", "Valor p", "¿Significativa? (α = 0,05)"]));
+  cp.append(fila("th", ["Variable A", "Variable B", "r", "n", "t", "Valor p", "¿Significativa? (α = 0.05)"]));
   pares.sort((x, y) => (esFinito(x.p) ? x.p : 2) - (esFinito(y.p) ? y.p : 2)).forEach((q) => {
     const t = q.n > 2 && Math.abs(q.r) < 1 ? q.r * Math.sqrt((q.n - 2) / (1 - q.r * q.r)) : NaN;
-    const pTxt = !esFinito(q.p) ? "—" : q.p < 1e-4 ? "< 0,0001" : fmt(q.p);
+    const pTxt = !esFinito(q.p) ? "—" : q.p < 1e-4 ? "< 0.0001" : fmt(q.p);
     cp.append(fila("td", [q.a, q.b, q.r, q.n, t, pTxt, !esFinito(q.p) ? "—" : q.p < 0.05 ? "Sí" : "No"], "num"));
   });
 }
@@ -373,13 +449,17 @@ function renderTabla() {
 
   const h = document.createElement("tr"); h.append(celda("th", "#"));
   estado.cab.forEach((c, i) => {
-    const flecha = estado.orden.col === i ? (estado.orden.asc ? " ▲" : " ▼") : "";
-    const th = celda("th", c + flecha, "ordenable");
-    th.title = "Ordenar por " + c;
-    th.addEventListener("click", () => {
+    const activa = estado.orden.col === i, flecha = activa ? (estado.orden.asc ? " ▲" : " ▼") : "";
+    const th = document.createElement("th"), b = celda("button", c + flecha, "orden-btn");
+    b.type = "button";
+    b.title = "Ordenar por " + c;
+    th.setAttribute("aria-sort", activa ? (estado.orden.asc ? "ascending" : "descending") : "none");
+    b.addEventListener("click", () => {
       estado.orden = { col: i, asc: estado.orden.col === i ? !estado.orden.asc : true };
       renderTabla();
+      $("tablaDatos").querySelectorAll(".orden-btn")[i]?.focus();
     });
+    th.append(b);
     h.append(th);
   });
   t.append(h);
@@ -397,11 +477,15 @@ function renderTabla() {
 $("buscar").addEventListener("input", debounce(() => { estado.pagina = 0; renderTabla(); }, 200));
 $("pagAnt").addEventListener("click", () => { estado.pagina--; renderTabla(); });
 $("pagSig").addEventListener("click", () => { estado.pagina++; renderTabla(); });
-$("btnExportTabla").addEventListener("click", () => descargar(`${baseNombre(estado.nombre)}_procesado.csv`, [estado.cab, ...filtradas()]));
+$("btnExportTabla").addEventListener("click", () => {
+  descargar(`${baseNombre(estado.nombre)}_procesado.csv`, [estado.cab, ...filtradas()]);
+  estado.sucio = false;
+});
 
 /* ---------- Limpieza ---------- */
 function guardarHistorial(desc) {
   estado.historial.push({ cab: [...estado.cab], filas: estado.filas.map((r) => [...r]), desc });
+  estado.sucio = true;
   if (estado.historial.length > MAX_HISTORIAL) estado.historial.shift();
 }
 function tras(cambio, desc) {
@@ -409,13 +493,12 @@ function tras(cambio, desc) {
   if (estado.grafico) { estado.grafico.destroy(); estado.grafico = null; $("btnPng").disabled = true; }
   prepararSelects();
   renderTodo();
-  mensajeLimpieza(cambio ? "ok" : "err", desc);
-  aviso(desc);
+  mensajeLimpieza(cambio ? "ok" : "warn", desc);
 }
 function mensajeLimpieza(tipo, texto) {
   const m = $("lMsg");
   m.className = "msg " + tipo;
-  m.textContent = (tipo === "ok" ? "✅ " : "ℹ️ ") + texto;
+  m.textContent = texto;
 }
 $("btnDup").addEventListener("click", () => {
   const vistos = new Set(), antes = estado.filas.length;
@@ -441,10 +524,19 @@ $("btnDeshacer").addEventListener("click", () => {
   tras(true, `Se deshizo: ${h.desc}.`);
 });
 $("lOp").addEventListener("change", actualizarOpLimpieza);
+$("lCol").addEventListener("change", actualizarOpLimpieza);
+// Solo se ofrecen las operaciones válidas para la columna elegida (data-tipo="num" o "texto" en el HTML)
 function actualizarOpLimpieza() {
-  const op = $("lOp").value;
+  const sel = $("lOp"), hayCol = $("lCol").options.length > 0, i = +$("lCol").value, numerica = estado.numericas.includes(i);
+  [...sel.options].forEach((o) => { o.disabled = hayCol && ((o.dataset.tipo === "num" && !numerica) || (o.dataset.tipo === "texto" && numerica)); });
+  if (sel.selectedOptions[0]?.disabled) sel.value = [...sel.options].find((o) => !o.disabled).value;
+  const op = sel.value;
   $("lValWrap").classList.toggle("oculto", op !== "valor" && op !== "renombrar");
   $("lValLabel").textContent = op === "renombrar" ? "Nuevo nombre" : "Valor de relleno";
+  if (!hayCol) { $("lColInfo").textContent = ""; return; }
+  const vacios = estado.filas.reduce((a, r) => a + (r[i] === "" ? 1 : 0), 0), st = estado.stats.find((x) => x.col === i);
+  $("lColInfo").textContent = `«${estado.cab[i]}»: ${numerica ? "numérica" : "texto"} · ${num(vacios)} celda(s) vacía(s)` +
+    (st ? ` · ${num(st.outliers)} valor(es) atípico(s)` : "") + ".";
 }
 $("btnAplicar").addEventListener("click", () => {
   const i = +$("lCol").value, op = $("lOp").value, nombre = estado.cab[i], val = $("lVal").value.trim();
@@ -502,19 +594,19 @@ $("btnAplicar").addEventListener("click", () => {
 function renderLimpieza() {
   const hay = estado.filas.length > 0;
   document.querySelectorAll(".req-datos").forEach((b) => (b.disabled = !hay));
-  document.querySelector("#view-limpieza .vacio-aviso").classList.toggle("oculto", hay);
   $("btnDeshacer").disabled = !estado.historial.length;
+  actualizarOpLimpieza();
   if (!hay) $("lMsg").classList.add("oculto");
 
   const t = $("tablaOutliers"); t.replaceChildren();
   if (estado.stats.length) {
     t.append(fila("th", ["Columna", "Q1", "Q3", "Límite inferior", "Límite superior", "Atípicos", "% filas"]));
     estado.stats.forEach((s) => t.append(fila("td", [s.nombre, s.q1, s.q3, s.li, s.ls, s.outliers,
-      `${fmt((s.outliers / Math.max(1, s.n)) * 100)} %`], "num")));
+      pct(s.outliers / Math.max(1, s.n))], "num")));
   } else if (hay) t.append(fila("td", ["No hay columnas numéricas."]));
 
   const h = $("historial"); h.replaceChildren();
-  if (!estado.historial.length) h.append(celda("li", hay ? "Sin cambios: estás viendo los datos originales." : "—", "hint"));
+  $("historialVacio").classList.toggle("oculto", estado.historial.length > 0);
   estado.historial.forEach((x) => h.append(celda("li", x.desc)));
 }
 
@@ -527,26 +619,61 @@ function coloresGrafico() {
   Chart.defaults.borderColor = cssVar("--chart-rejilla");
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 }
+// Copia profunda de objetos y arreglos simples; funciones y demás objetos se comparten
+const clonar = (v) => (Array.isArray(v) ? v.map(clonar)
+  : v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clonar(x)])) : v);
+// Crea un gráfico guardando una copia intacta de su configuración (Chart.js modifica la que recibe
+// y fija en ella los colores del tema), para poder redibujarlo al cambiar de tema
+function crearGrafico(canvas, cfg) {
+  coloresGrafico();
+  const copia = clonar(cfg), g = new Chart(canvas, cfg);
+  g.$cfg = copia;
+  return g;
+}
+function rehacerGrafico(g) {
+  if (!g) return g;
+  const canvas = g.canvas;
+  g.destroy();
+  return crearGrafico(canvas, clonar(g.$cfg));
+}
+// Cambia los colores de los gráficos visibles sin volver a calcular nada (ni reentrenar modelos)
+function recolorearGraficos() {
+  if (!window.Chart) return;
+  estado.grafico = rehacerGrafico(estado.grafico);
+  modeloGrafico = rehacerGrafico(modeloGrafico);
+  modeloGrafico2 = rehacerGrafico(modeloGrafico2);
+  modeloGrafico3 = rehacerGrafico(modeloGrafico3);
+}
+// Llena un select con las columnas indicadas; conserva la elección previa si sigue siendo válida
+function llenarSelect(id, indices, preferido) {
+  const s = $(id), previo = s.value;
+  s.replaceChildren(...indices.map((i) => new Option(estado.cab[i], i)));
+  if (indices.map(String).includes(previo)) s.value = previo;
+  else if (preferido !== undefined && indices.includes(preferido)) s.value = String(preferido);
+}
 function prepararSelects() {
-  const llenar = (id, solo) => {
-    const s = $(id), previo = s.value;
-    s.replaceChildren();
-    estado.cab.forEach((c, i) => { if (!solo || solo.includes(i)) s.append(new Option(c, i)); });
-    if ([...s.options].some((o) => o.value === previo)) s.value = previo;
-  };
-  llenar("gX"); llenar("gY"); llenar("lCol");
+  llenarSelect("lCol", estado.cab.map((_, i) => i));
   const g = $("gGrupo"), previoG = g.value;
   g.replaceChildren(new Option("(sin agrupar)", ""));
   columnasCategoricas().forEach((i) => g.append(new Option(estado.cab[i], i)));
   if ([...g.options].some((o) => o.value === previoG)) g.value = previoG;
+  actualizarSelectsGrafico();
   prepararModelos();
-  $("gMsg").textContent = estado.filas.length ? "Elige tipo y columnas, luego pulsa Graficar." : "Primero carga un archivo en Datos.";
 }
-$("gTipo").addEventListener("change", () => {
-  const t = $("gTipo").value;
+// Cada tipo de gráfico solo ofrece columnas que puede dibujar (numéricas, o categorías primero en barras y pastel)
+function actualizarSelectsGrafico() {
+  const t = $("gTipo").value, nums = estado.numericas, todas = estado.cab.map((_, i) => i), cats = columnasCategoricas();
+  const xs = ["hist", "caja", "disp"].includes(t) ? nums : t === "barras" || t === "pastel" ? [...cats, ...todas.filter((i) => !cats.includes(i))] : todas;
+  llenarSelect("gX", xs);
+  const x = +$("gX").value;
+  llenarSelect("gY", nums, nums.find((i) => i !== x));
   $("gYwrap").classList.toggle("oculto", !["disp", "linea"].includes(t));
   $("gGrupoWrap").classList.toggle("oculto", t !== "caja");
-});
+  const falta = !$("gX").options.length || (["disp", "linea"].includes(t) && !$("gY").options.length);
+  $("gMsg").textContent = !estado.filas.length ? "" : falta ? "No hay columnas numéricas para este tipo de gráfico." : "Elige las columnas y pulsa Graficar.";
+  $("btnGraficar").disabled = falta;
+}
+$("gTipo").addEventListener("change", actualizarSelectsGrafico);
 // Columnas de texto con entre 2 y 20 categorías (sirven para agrupar o como entrada one-hot)
 function columnasCategoricas() {
   return estado.cab.map((_, i) => i).filter((i) => {
@@ -586,8 +713,8 @@ function conteoCategorias(x, limite) {
   return [...ord.slice(0, limite - 1), [`Otros (${ord.length - limite + 1})`, resto]];
 }
 $("btnGraficar").addEventListener("click", () => {
-  if (!window.Chart) { $("gMsg").textContent = "❌ No se pudo cargar la librería de gráficos. Revisa tu conexión y recarga la página."; return; }
-  if (!estado.filas.length) { $("gMsg").textContent = "Primero carga un archivo en Datos."; return; }
+  if (!window.Chart) { $("gMsg").textContent = "No se pudo cargar la librería de gráficos. Revisa tu conexión y recarga la página."; return; }
+  if (!estado.filas.length || !$("gX").options.length) return;
   coloresGrafico();
   const tipo = $("gTipo").value, x = +$("gX").value, y = +$("gY").value;
   const nx = estado.cab[x], ny = estado.cab[y];
@@ -634,7 +761,7 @@ $("btnGraficar").addEventListener("click", () => {
   } else if (tipo === "barras" || tipo === "pastel") {
     const top = conteoCategorias(x, tipo === "pastel" ? 9 : 15);
     const ds = { label: `Frecuencia de ${nx}`, data: top.map((e) => e[1]) };
-    if (tipo === "pastel") cfg = { type: "pie", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES, borderColor: cssVar("--panel") }] } };
+    if (tipo === "pastel") cfg = { type: "pie", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES, borderColor: () => cssVar("--panel") }] } };
     else cfg = { type: "bar", data: { labels: top.map((e) => e[0]), datasets: [{ ...ds, backgroundColor: COLORES[5] }] }, options: ejes(nx, "Frecuencia") };
   } else if (tipo === "linea") {
     if (!reqNum([y], "El gráfico de líneas requiere una columna Y numérica.")) return;
@@ -663,7 +790,8 @@ $("btnGraficar").addEventListener("click", () => {
   }
   cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: false }, cfg.options);
   if (estado.grafico) estado.grafico.destroy();
-  estado.grafico = new Chart($("canvas"), cfg);
+  estado.grafico = crearGrafico($("canvas"), cfg);
+  $("canvas").setAttribute("aria-label", `${$("gTipo").selectedOptions[0].text}: ${nx}${["disp", "linea"].includes(tipo) ? ` frente a ${ny}` : ""}`);
   $("gMsg").textContent = nota;
   $("btnPng").disabled = false;
 });
@@ -681,7 +809,6 @@ $("btnPng").addEventListener("click", () => {
 let modeloGrafico = null, modeloGrafico2 = null, modeloGrafico3 = null, ultimosGrupos = null, ultimoClasif = null;
 const CLASIFICADORES = ["arbol", "bayes", "comparar"];
 const SIN_OBJETIVO = ["kmeans", "pca"];
-const pct = (v) => `${fmt(v * 100)} %`;
 function ocultarModelo() {
   [modeloGrafico, modeloGrafico2, modeloGrafico3].forEach((g) => g && g.destroy());
   modeloGrafico = modeloGrafico2 = modeloGrafico3 = null;
@@ -735,10 +862,15 @@ function pintarVariables() {
 }
 $("mTipo").addEventListener("change", prepararModelos);
 $("mObj").addEventListener("change", () => { ocultarModelo(); pintarVariables(); });
+// Atajos para marcar variables de entrada
+document.querySelectorAll("[data-marcar]").forEach((b) => b.addEventListener("click", () => {
+  const modo = b.dataset.marcar;
+  $("mVars").querySelectorAll("input").forEach((cb) => { cb.checked = modo === "todas" || (modo === "numericas" && estado.numericas.includes(+cb.value)); });
+}));
 function errorModelo(t) { const m = $("mMsg"); m.textContent = t; m.classList.remove("oculto"); }
 function kpisModelo(lista) {
   const k = $("mKpis"); k.replaceChildren();
-  lista.forEach(([v, t]) => { const d = document.createElement("div"); d.className = "kpi"; d.append(celda("b", typeof v === "number" ? fmt(v) : v), celda("span", t)); k.append(d); });
+  lista.forEach(([v, t]) => k.append(kpi(v, t)));
 }
 // posicion: false/1 = primer gráfico, true/2 = segundo, 3 = tercero
 function graficoModelo(titulo, cfg, posicion = false) {
@@ -746,22 +878,23 @@ function graficoModelo(titulo, cfg, posicion = false) {
   coloresGrafico();
   const n = posicion === true ? 2 : posicion || 1, suf = n === 1 ? "" : String(n);
   $(`mGraf${suf}Tit`).textContent = titulo;
+  $(`mCanvas${suf}`).setAttribute("aria-label", titulo);
   cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: false }, cfg.options);
   if (n > 1) $(`mGraf${n}Wrap`).classList.remove("oculto");
-  if (n === 1) { if (modeloGrafico) modeloGrafico.destroy(); modeloGrafico = new Chart($("mCanvas"), cfg); }
-  else if (n === 2) { if (modeloGrafico2) modeloGrafico2.destroy(); modeloGrafico2 = new Chart($("mCanvas2"), cfg); }
-  else { if (modeloGrafico3) modeloGrafico3.destroy(); modeloGrafico3 = new Chart($("mCanvas3"), cfg); }
+  if (n === 1) { if (modeloGrafico) modeloGrafico.destroy(); modeloGrafico = crearGrafico($("mCanvas"), cfg); }
+  else if (n === 2) { if (modeloGrafico2) modeloGrafico2.destroy(); modeloGrafico2 = crearGrafico($("mCanvas2"), cfg); }
+  else { if (modeloGrafico3) modeloGrafico3.destroy(); modeloGrafico3 = crearGrafico($("mCanvas3"), cfg); }
 }
 function tabla(cab, filas) {
   const t = document.createElement("table"), w = document.createElement("div");
   t.append(fila("th", cab));
   filas.forEach((f) => t.append(fila("td", f, "num")));
-  w.className = "tabla-wrap"; w.append(t);
+  w.className = "tabla-wrap"; w.tabIndex = 0; w.append(t);
   return w;
 }
 function seccion(det, titulo, ...nodos) {
   const h = celda("h3", titulo);
-  if (det.children.length) h.style.marginTop = "16px";
+  if (det.children.length) h.classList.add("mt-md");
   det.append(h, ...nodos);
 }
 // Filas completas y matriz X. Las columnas de texto se expanden en one-hot;
@@ -780,7 +913,7 @@ function matrizEntradas(vars, objetivoOk, quitarPrimera) {
   const codificar = (r) => codif.flatMap((f) => f(r));
   return { vars, filas, X: filas.map(codificar), codificar, nombres, dummies, referencias, descartadas: estado.filas.length - filas.length };
 }
-$("btnEntrenar").addEventListener("click", () => {
+$("btnEntrenar").addEventListener("click", async () => {
   ocultarModelo();
   const tipo = $("mTipo").value, vars = [...$("mVars").querySelectorAll("input:checked")].map((x) => +x.value), obj = +$("mObj").value;
   if (!vars.length) return errorModelo("Marca al menos una variable de entrada.");
@@ -789,6 +922,10 @@ $("btnEntrenar").addEventListener("click", () => {
   const E = matrizEntradas(vars, objetivoOk, tipo === "regresion");
   if (!E.filas.length) return errorModelo("No quedan filas completas con esas variables.");
   if (!E.nombres.length) return errorModelo("Las variables elegidas no aportan columnas (¿solo tienen una categoría?).");
+  // Muestra «Entrenando…» antes del cálculo (que bloquea el navegador mientras dura)
+  const btn = $("btnEntrenar");
+  btn.disabled = true; btn.textContent = "Entrenando…";
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   const det = $("mDetalle"); det.replaceChildren();
   if (E.descartadas) det.append(celda("p", `Se descartaron ${num(E.descartadas)} fila(s) con vacíos o texto en las columnas usadas.`, "hint"));
   if (E.referencias.length) det.append(celda("p", `Categoría de referencia (one-hot): ${E.referencias.join("; ")}.`, "hint"));
@@ -801,6 +938,8 @@ $("btnEntrenar").addEventListener("click", () => {
     if (!window.Chart) $("mGrafWrap").classList.add("oculto");
   } catch (e) {
     errorModelo(e.message || "No se pudo entrenar el modelo.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Entrenar";
   }
 });
 
@@ -816,7 +955,7 @@ function entrenarRegresion(E, obj, det) {
   const terminos = m.pesos.map((w, j) => `${w < 0 ? "− " : "+ "}${fmt(Math.abs(w))}·${nombres[j]}`).join(" ");
   seccion(det, "Ecuación del modelo", celda("div", `${estado.cab[obj]} = ${fmt(m.intercepto)} ${terminos}`, "ecuacion"));
   const coef = tabla(["Variable", "Coeficiente"], [["(intercepto)", m.intercepto], ...m.pesos.map((w, j) => [nombres[j], w])]);
-  coef.style.marginTop = "12px"; det.append(coef);
+  coef.classList.add("mt-md"); det.append(coef);
   const puntos = (idx) => idx.map((i) => ({ x: y[i], y: m.predecir(X[i]) }));
   const [a, b] = extremos([...y, ...X.map(m.predecir)]);
   graficoModelo("Valores reales vs. predichos", { type: "scatter", data: { datasets: [
@@ -921,14 +1060,14 @@ function entrenarClasificador(tipo, E, obj, det) {
         const f1 = folds.map((f) => correr(m, f.entreno, f.prueba).cm.macro.f1), media = f1.reduce((a, v) => a + v, 0) / KCV;
         m.cv = { media, desv: Math.sqrt(f1.reduce((a, v) => a + (v - media) ** 2, 0) / (KCV - 1)) };
       });
-    } else det.append(celda("p", y.length < 20 ? "La validación cruzada necesita al menos 20 filas." : "Con más de 20 000 filas se omite la validación cruzada para no bloquear el navegador.", "hint"));
+    } else det.append(celda("p", y.length < 20 ? "La validación cruzada necesita al menos 20 filas." : `Con más de ${num(20000)} filas se omite la validación cruzada para no bloquear el navegador.`, "hint"));
     const reales = modelos.filter((m) => !m.base), puntaje = (m) => (hayCV ? m.cv.media : m.cm.macro.f1);
     const mejorDe = (lista) => lista.reduce((a, b) => (puntaje(b) > puntaje(a) ? b : a));
     const mejor = mejorDe(reales), criterio = hayCV ? `F1 macro medio en validación cruzada (${KCV} particiones)` : `F1 macro ${suf}`;
     kpisModelo([[mejor.etq, `Mejor modelo · ${criterio}`], [pct(puntaje(mejor)), "F1 macro del mejor"], ...(hayCV ? [[pct(mejor.cm.macro.f1), "F1 macro del mejor (prueba 70/30)"]] : []),
       [pct(mejor.cm.exactitud), `Exactitud del mejor ${suf}`], filasEP]);
-    const masMenos = (cv) => `${pct(cv.media)} ± ${fmt(cv.desv * 100)}`;
-    seccion(det, `Comparación ${suf} · árboles con profundidad ${prof}`, tabla(["Modelo", "Exactitud", "Precision macro", "Recall macro", "F1 macro",
+    const masMenos = (cv) => `${pct(cv.media)} ± ${dec1(cv.desv * 100)}`;
+    seccion(det, `Comparación ${suf} · árboles con profundidad ${prof}`, tabla(["Modelo", "Exactitud", "Precisión macro", "Recall macro", "F1 macro",
       ...(hayCV ? [`F1 macro CV (${KCV} part.)`] : []), "Exactitud (entrenamiento)"],
       modelos.map((m) => [m.etq, pct(m.cm.exactitud), pct(m.cm.macro.precision), pct(m.cm.macro.recall), pct(m.cm.macro.f1), ...(hayCV ? [masMenos(m.cv)] : []), pct(m.exEntreno)])));
     if (infoPCA) det.append(celda("p", `PCA ajustado con las filas de entrenamiento (variables estandarizadas): ${infoPCA.k} de ${infoPCA.d} componentes explican el ${pct(infoPCA.varianza)} de la varianza.${hayCV ? " En la validación cruzada se reajusta en cada partición con el mismo criterio (≥ 90 %)." : ""}`, "hint"));
@@ -936,12 +1075,12 @@ function entrenarClasificador(tipo, E, obj, det) {
     let pruebas = [];
     if (prueba.length) {
       pruebas = modelos.filter((m) => m !== mejor).map((m) => ({ m, ...mcnemar(mejor.aciertos, m.aciertos) }));
-      seccion(det, `Prueba de McNemar · ${mejor.etq} frente a cada modelo (prueba)`, tabla(["Modelo", "Solo acierta el mejor", "Solo acierta el otro", "Valor p", "¿Diferencia significativa (p < 0,05)?"],
+      seccion(det, `Prueba de McNemar · ${mejor.etq} frente a cada modelo (prueba)`, tabla(["Modelo", "Solo acierta el mejor", "Solo acierta el otro", "Valor p", "¿Diferencia significativa (p < 0.05)?"],
         pruebas.map((r) => [r.m.etq, r.b, r.c, valorP(r.p), r.p < 0.05 ? "Sí" : "No"])));
     }
     const ganancias = seccionGanancia(det, E, y, obj);
     const lineas = [
-      `El mejor modelo según el ${criterio} es ${mejor.etq} (${pct(puntaje(mejor))}${hayCV ? `, desviación de ${fmt(mejor.cv.desv * 100)} puntos entre particiones` : ""}), frente a ${pct(puntaje(modelos.find((m) => m.base)))} de la clase mayoritaria.`,
+      `El mejor modelo según el ${criterio} es ${mejor.etq} (${pct(puntaje(mejor))}${hayCV ? `, desviación de ${dec1(mejor.cv.desv * 100)} puntos entre particiones` : ""}), frente a ${pct(puntaje(modelos.find((m) => m.base)))} de la clase mayoritaria.`,
       lineaSobreajuste(mejor),
     ];
     if (infoPCA) {
@@ -952,7 +1091,7 @@ function entrenarClasificador(tipo, E, obj, det) {
     }
     if (pruebas.length) {
       const sig = pruebas.filter((r) => r.p < 0.05 && r.b > r.c).map((r) => r.m.etq), noSig = pruebas.filter((r) => r.p >= 0.05).map((r) => r.m.etq);
-      lineas.push(sig.length ? `Según McNemar, ${mejor.etq} es significativamente mejor (p < 0,05) que: ${sig.join(", ")}.` : `Según McNemar, ${mejor.etq} no es significativamente mejor que ningún otro modelo en las filas de prueba.`);
+      lineas.push(sig.length ? `Según McNemar, ${mejor.etq} es significativamente mejor (p < 0.05) que: ${sig.join(", ")}.` : `Según McNemar, ${mejor.etq} no es significativamente mejor que ningún otro modelo en las filas de prueba.`);
       if (noSig.length) lineas.push(`La diferencia con ${noSig.join(", ")} no es significativa: con estos datos podrían rendir igual.`);
     }
     lineas.push(...lineasComunes(ganancias, obj, prueba.length));
@@ -968,12 +1107,12 @@ function entrenarClasificador(tipo, E, obj, det) {
   const { cm, exEntreno } = evaluarClasif(modelo, E.X, y, entreno, prueba);
   kpisModelo([[pct(cm.exactitud), `Exactitud ${suf}`], [pct(cm.macro.f1), `F1 macro ${suf}`], [pct(exEntreno), "Exactitud (entrenamiento)"], filasEP]);
   const resumen = (nombre, p) => [nombre, pct(p.precision), pct(p.recall), pct(p.f1), cm.porClase.reduce((a, c) => a + c.soporte, 0)];
-  seccion(det, `Métricas por clase ${suf}`, tabla(["Clase", "Precision", "Recall", "F1", "Soporte"],
+  seccion(det, `Métricas por clase ${suf}`, tabla(["Clase", "Precisión", "Recall", "F1", "Soporte"],
     [...cm.porClase.map((c) => [c.clase, pct(c.precision), pct(c.recall), pct(c.f1), c.soporte]), resumen("Promedio macro", cm.macro), resumen("Promedio ponderado", cm.ponderado)]));
   const tc = document.createElement("table");
   tc.append(fila("th", ["Real \\ Predicho", ...cm.clases]));
   cm.m.forEach((f, a) => { const tr = fila("td", [cm.clases[a], ...f], "num"); [...tr.children].slice(1).forEach((td, b) => a === b && td.classList.add("acierto")); tc.append(tr); });
-  const wc = document.createElement("div"); wc.className = "tabla-wrap"; wc.append(tc);
+  const wc = document.createElement("div"); wc.className = "tabla-wrap"; wc.tabIndex = 0; wc.append(tc);
   seccion(det, "Matriz de confusión", wc);
   if (tipo === "arbol") {
     seccion(det, `Reglas aprendidas (${modelo.criterio === "entropia" ? "entropía" : "Gini"})`, celda("pre", reglasArbol(modelo.raiz, E.nombres, fmt, E.dummies).join("\n"), "reglas"));
@@ -992,8 +1131,8 @@ function entrenarClasificador(tipo, E, obj, det) {
     ...lineasComunes(ganancias, obj, prueba.length),
   ]);
   prepararPrediccion(tipo, modelo, E);
-  graficoModelo(`Precision, recall y F1 por clase ${suf}`, { type: "bar", data: { labels: cm.porClase.map((c) => c.clase), datasets: [
-    { label: "Precision", data: cm.porClase.map((c) => c.precision * 100), backgroundColor: COLORES[0] },
+  graficoModelo(`Precisión, recall y F1 por clase ${suf}`, { type: "bar", data: { labels: cm.porClase.map((c) => c.clase), datasets: [
+    { label: "Precisión", data: cm.porClase.map((c) => c.precision * 100), backgroundColor: COLORES[0] },
     { label: "Recall", data: cm.porClase.map((c) => c.recall * 100), backgroundColor: COLORES[1] },
     { label: "F1", data: cm.porClase.map((c) => c.f1 * 100), backgroundColor: COLORES[2] }] },
     options: { scales: { y: { min: 0, max: 100, title: { display: true, text: "%" } } } } });
@@ -1070,8 +1209,8 @@ $("btnPredecir").addEventListener("click", () => {
   res.append(celda("div", `Predicción: ${modelo.predecir(x)}`, "ecuacion"));
   if (tipo === "bayes") {
     const p = modelo.probabilidades(x), orden = modelo.clases.map((c, k) => [c, p[k]]).sort((a, b) => b[1] - a[1]);
-    const t = tabla(["Clase", "Probabilidad"], orden.map(([c, v]) => [c, v < 0.0001 ? "< 0,01 %" : pct(v)]));
-    t.style.marginTop = "12px"; res.append(t);
+    const t = tabla(["Clase", "Probabilidad"], orden.map(([c, v]) => [c, v < 0.0001 ? "< 0.01 %" : pct(v)]));
+    t.classList.add("mt-md"); res.append(t);
   }
 });
 // Entropía del objetivo y ganancia de información de cada variable original (antes del one-hot)
@@ -1086,8 +1225,8 @@ function seccionGanancia(det, E, y, obj) {
   return filas;
 }
 /* Conclusiones automáticas a partir de los resultados */
-const valorP = (p) => (p < 0.001 ? "< 0,001" : fmt(p));
-const difPuntos = (a, b) => { const d = (a - b) * 100; return Math.abs(d) < 0.05 ? "sin diferencia" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))} puntos`; };
+const valorP = (p) => (p < 0.001 ? "< 0.001" : fmt(p));
+const difPuntos = (a, b) => { const d = (a - b) * 100; return Math.abs(d) < 0.05 ? "sin diferencia" : `${d > 0 ? "+" : "−"}${dec1(Math.abs(d))} puntos`; };
 const efecto = (con, sin) => (Math.abs(con - sin) < 0.0005 ? "no cambia el resultado" : con > sin ? "mejora el resultado" : "empeora el resultado");
 function lineaSobreajuste({ cm, exEntreno }) {
   const brecha = exEntreno - cm.exactitud;
@@ -1123,9 +1262,9 @@ $("btnExportModelo").addEventListener("click", () => {
 $("btnImprimirModelo").addEventListener("click", () => {
   // En tema oscuro se imprime con el claro (texto oscuro sobre papel blanco) y luego se restaura
   const raiz = document.documentElement, previo = raiz.dataset.theme, oscuro = temaActual() === "dark";
-  if (oscuro) { raiz.dataset.theme = "light"; $("btnEntrenar").click(); }
+  if (oscuro) { raiz.dataset.theme = "light"; recolorearGraficos(); }
   window.print();
-  if (oscuro) { if (previo) raiz.dataset.theme = previo; else delete raiz.dataset.theme; $("btnEntrenar").click(); }
+  if (oscuro) { if (previo) raiz.dataset.theme = previo; else delete raiz.dataset.theme; recolorearGraficos(); }
 });
 $("btnAddGrupo").addEventListener("click", () => {
   if (!ultimosGrupos) return;
@@ -1148,7 +1287,9 @@ function renderTodo() {
   renderTabla();
   renderStats();
   renderLimpieza();
-  document.querySelector("#view-modelos .vacio-aviso").classList.toggle("oculto", hay);
+  // Vistas que necesitan datos: muestran el bloque «Carga un CSV» y su pestaña se atenúa
+  ["limpieza", "stats", "graficos", "modelos"].forEach((v) => $("view-" + v).classList.toggle("sin-datos", !hay));
+  document.querySelectorAll(".nav[data-req]").forEach((b) => b.classList.toggle("sin-datos", !hay));
   if (!hay) { ocultarModelo(); $("mVars").replaceChildren(); $("mObj").replaceChildren(); }
 }
 
@@ -1197,15 +1338,15 @@ $("formRegistro").addEventListener("submit", async (ev) => {
       body: JSON.stringify({ nombre: $("rNombre").value, grado: $("rGrado").value, observacion: $("rObs").value, web: $("rWeb").value }) });
     const d = await res.json().catch(() => ({ ok: false, error: `El servidor respondió con un error (${res.status}).` }));
     box.className = "msg " + (d.ok ? "ok" : "err");
-    box.textContent = d.ok ? "✅ " + d.mensaje : "❌ " + d.error;
+    box.textContent = d.ok ? d.mensaje : d.error;
     if (d.ok) { ev.target.reset(); $("rObsCont").textContent = "0/500"; }
   } catch {
-    box.className = "msg err"; box.textContent = "❌ No se pudo conectar con el servidor.";
+    box.className = "msg err"; box.textContent = "No se pudo conectar con el servidor.";
   }
   btn.disabled = false;
 });
 
-actualizarOpLimpieza();
 renderTodo();
-ir(location.hash.slice(1) || "datos");
-window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
+iconoTema();
+ir(location.hash.slice(1) || "datos", false);
+window.addEventListener("popstate", () => ir(location.hash.slice(1), false));

@@ -30,6 +30,9 @@ Mismas funciones del demo (cargar CSV, estadística, registro de datos, salir, m
 - Campo trampa `web` en el registro como anti-bots.
 - Celdas vacías o con texto valen `NaN` en columnas numéricas (nunca 0); una columna es numérica si ≥80 % de sus valores llenos lo son.
 - Si Chart.js no carga desde el CDN, la app sigue funcionando y solo los gráficos muestran un aviso.
+- Números con formato `es-PE` (punto decimal); los textos fijos también usan punto. Porcentajes con un decimal (`pct`).
+- Accesibilidad: pestañas con `aria-current`, tablas con scroll enfocables, carga de archivos alcanzable con Tab, confirmaciones con `<dialog>`. Las vistas que requieren datos muestran el bloque `.vacio-bloque` (clase `sin-datos`).
+- Al cambiar de tema los gráficos se redibujan desde una copia de su configuración (`crearGrafico`), sin reentrenar modelos.
 
 ## Curso
 Es el TB2 de UPC 1ACC0273 (Fundamentos Estadísticos de Data Science): clasificación bayesiana, PCA y teoría de la información con preprocesamiento, evaluación y análisis crítico. La comparación de clasificadores incluye variantes con PCA y la app genera conclusiones automáticas.

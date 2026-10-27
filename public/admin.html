@@ -14,7 +14,7 @@
     <div class="cabecera-fila">
       <div class="marca">
         <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--acento)"/><path d="M8 23V15M14 23V9M20 23v-6M26 23V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
-        <div><b>DataLab</b><span>Panel de administración</span></div>
+        <div><h1>DataLab</h1><span>Panel de administración</span></div>
       </div>
     </div>
   </header>
@@ -30,8 +30,8 @@
   <div class="toast oculto" id="toast" role="status" aria-live="polite"></div>
 
   <!-- PANEL -->
-  <main class="content oculto" id="panel" style="margin:auto">
-    <div class="row" style="margin-bottom:16px">
+  <main class="content oculto" id="panel">
+    <div class="row mb-md">
       <h2>Resumen</h2>
       <button class="btn sec" id="btnRefrescar">↻ Actualizar</button>
       <button class="btn sec" id="btnCsv">⬇ Exportar sugerencias</button>
@@ -44,14 +44,24 @@
         <div><h3>Sugerencias recibidas</h3><p class="hint" id="qInfo"></p></div>
         <div><label for="q">Buscar</label><input id="q" placeholder="Nombre, carrera o comentario…"></div>
       </div>
-      <div class="tabla-wrap" style="margin-top:12px"><table id="tabla"></table></div>
+      <div class="tabla-wrap mt-md" tabindex="0" role="region" aria-label="Sugerencias recibidas"><table id="tabla"></table></div>
     </div>
 
     <div class="card">
       <h3>Últimos CSV analizados (solo metadatos)</h3>
-      <div class="tabla-wrap"><table id="tablaAna"></table></div>
+      <div class="tabla-wrap" tabindex="0" role="region" aria-label="Últimos CSV analizados"><table id="tablaAna"></table></div>
     </div>
   </main>
+
+  <dialog class="dialogo" id="dialogo" aria-labelledby="dialogoTexto">
+    <form method="dialog">
+      <p id="dialogoTexto"></p>
+      <div class="acciones fin">
+        <button class="btn sec" value="no">Cancelar</button>
+        <button class="btn" value="si">Eliminar</button>
+      </div>
+    </form>
+  </dialog>
 
 <script>
 "use strict";
@@ -62,6 +72,16 @@ function celda(tag, txt, cls) { const e = document.createElement(tag); e.textCon
 function fecha(s) { const d = new Date(String(s).replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? s : d.toLocaleString("es-PE"); }
 let toastTimer;
 function aviso(t) { const e = $("toast"); e.textContent = t; e.classList.remove("oculto"); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.add("oculto"), 3000); }
+
+// Confirmación con <dialog> (con confirm() como respaldo)
+function confirmar(texto) {
+  const d = $("dialogo");
+  if (typeof d.showModal !== "function") return Promise.resolve(confirm(texto));
+  $("dialogoTexto").textContent = texto;
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "si"), { once: true }));
+}
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -98,7 +118,7 @@ function pintarRegistros() {
     [r.id, r.nombre, r.grado, r.observacion, fecha(r.creado)].forEach((x) => tr.append(celda("td", x)));
     const td = document.createElement("td"), b = celda("button", "Eliminar", "btn peligro");
     b.addEventListener("click", async () => {
-      if (!confirm(`¿Eliminar la sugerencia de "${r.nombre}"? Esta acción no se puede deshacer.`)) return;
+      if (!(await confirmar(`¿Eliminar la sugerencia de "${r.nombre}"? Esta acción no se puede deshacer.`))) return;
       b.disabled = true;
       try {
         const d = await (await api("/api/admin/registros?id=" + r.id, { method: "DELETE" })).json();
